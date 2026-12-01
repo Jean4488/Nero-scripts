@@ -1,6 +1,7 @@
 -- NERO V1 | Roblox client / Arceus X | ferramentas locais
 -- Nenhum bypass de anticheat ou Silent Aim universal e prometido.
 if _G.NeroV1Unload then pcall(_G.NeroV1Unload) end
+if _G.NeroV1Unload then pcall(_G.NeroV1Unload) end
 if _G.BluePanelUnload then pcall(_G.BluePanelUnload) end
 local P=game:GetService('Players'); local RS=game:GetService('RunService'); local UIS=game:GetService('UserInputService'); local Lighting=game:GetService('Lighting'); local Http=game:GetService('HttpService')
 local me=P.LocalPlayer; local cam=workspace.CurrentCamera
@@ -8,11 +9,11 @@ local C={speed=false,speedValue=32,jump=false,jumpPower=false,jumpValue=80,gravi
  legit=false,legitFov=180,legitSmooth=12,legitRange=1500,legitPart='Head',legitWall=true,legitTeam=true,
  rage=false,rageFov=350,rageRange=1500,ragePart='Head',rageWall=true,rageTeam=true,silent=false,silentRange=1500,
  esp=true,names=true,health=true,boxes=true,distance=true,chams=false,skeleton=false,tracers=false,look=false,awareness=false,visibleOnly=false,teamCheck=true,espRange=1500,opacity=80,
- radar=false,arrows=false,targetInfo=false,smartEsp=true,fullbright=false,fov=70,fps=true,performance=false,quickbar=true,uiScale=1,uiOpacity=95,
+ radar=false,arrows=false,targetInfo=false,smartEsp=true,fullbright=false,fov=70,fps=true,performance=false,quickbar=false,uiScale=1,uiOpacity=95,
  color=Color3.fromRGB(40,155,255),chamColor=Color3.fromRGB(255,75,90),boxColor=Color3.fromRGB(50,180,255),skeletonColor=Color3.fromRGB(160,100,255),tracerColor=Color3.fromRGB(75,225,255),
  binds={fly=nil,jump=nil,speed=nil,noclip=nil,legit=nil,rage=nil,esp=nil,panic=nil,quickbar=nil}}
 -- Novas opcoes gerais, com limites explicitos de integracao por jogo.
-C.targetLock=false;C.prediction=false;C.predictionTime=.10;C.hitChance=100;C.aimMode='Segurar';C.mobileAim=false
+C.aimMode='Segurar';C.targetLock=false;C.prediction=false;C.predictionTime=.10;C.hitChance=100;C.aimMode='Segurar';C.mobileAim=false
 C.espThroughWalls=false;C.proximity=false;C.proximityRange=120;C.autoSprint=false;C.sprintSpeed=24
 C.bunnyHop=false;C.sniperFov=55;C.hudScale=100;C.hudOpacity=90;C.descriptions=true
 C.oreMarkers=false;C.baseScanner=false;C.weaponProfile='Padrao';C.aimPoint='Head'
@@ -35,6 +36,7 @@ local tabs=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,52),Size=UDim2
 local content=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,91),Size=UDim2.new(1,-24,1,-103),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new()});
 local layout=mk('UIListLayout',content,{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder})
 local quick=mk('Frame',gui,{Size=UDim2.fromOffset(350,43),Position=UDim2.new(.5,-175,1,-60),BackgroundColor3=Color3.fromRGB(15,24,37),BorderSizePixel=0});corner(quick,8);stroke(quick)
+quick.Visible=C.quickbar
 local quickLayout=mk('UIListLayout',quick,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5),HorizontalAlignment=Enum.HorizontalAlignment.Center,VerticalAlignment=Enum.VerticalAlignment.Center})
 local open=button(gui,'BP',function()root.Visible=not root.Visible end);open.Size=UDim2.fromOffset(42,42);open.Position=UDim2.fromOffset(10,90)
 local flyUpBtn=button(gui,'▲',function()end);flyUpBtn.Size=UDim2.fromOffset(43,42);flyUpBtn.Position=UDim2.new(1,-53,.62,0)
@@ -131,7 +133,7 @@ local function render(tab)
   check('Assistencia de camera (segurar botao direito no PC)','legit');slider('FOV em pixels','legitFov',30,600,10);slider('Suavidade','legitSmooth',2,30,1);slider('Alcance em studs','legitRange',0,1500,25)
   choice('Parte do corpo','legitPart',{'Head','HumanoidRootPart'});check('Wall Check','legitWall');check('Team Check','legitTeam')
   check('Target Lock','targetLock');check('Prediction','prediction');slider('Prediction (segundos)','predictionTime',0,.35,.01)
-  slider('Hit Chance (%)','hitChance',0,100,5);choice('Ativacao','aimMode',{'Segurar','Alternar','Sempre ativo'});check('Ativar mira no celular','mobileAim')
+  slider('Hit Chance (%)','hitChance',0,100,5);choice('Ativacao: direito / alternar / automatica','aimMode',{'Segurar','Alternar','Sempre ativo'});check('Ativar mira no celular','mobileAim')
   unavailable('Troca Inteligente');unavailable('Multipoint Aim');unavailable('Adaptive Aim');unavailable('Threat Priority')
  elseif tab=='Ragebot' then
   check('Camera snap (segurar botao direito no PC)','rage');slider('FOV em pixels','rageFov',30,800,10);slider('Alcance em studs','rageRange',0,1500,25)
@@ -167,7 +169,7 @@ local function render(tab)
   check('FullBright','fullbright');slider('FOV da camera','fov',50,120,5);check('FPS na tela','fps');check('Performance Mode','performance')
   action('Restaurar iluminacao e camera',function()toggle('fullbright',false);for k,v in pairs(savedLighting)do Lighting[k]=v end;C.fov=savedFov;cam.FieldOfView=savedFov;render('Misc')end)
  elseif tab=='Settings' then
-  section('INTERFACE');check('Descricoes visiveis','descriptions');slider('Escala HUD (%)','hudScale',60,150,5);slider('Opacidade HUD (%)','hudOpacity',40,100,5);slider('Escala da UI','uiScale',.7,1.2,.05);slider('Opacidade do fundo','uiOpacity',60,100,5);colorChoice('Cor principal','color');check('Quick Bar','quickbar')
+  section('INTERFACE');check('Descricoes visiveis','descriptions');slider('Escala HUD (%)','hudScale',60,150,5);slider('Opacidade HUD (%)','hudOpacity',40,100,5);slider('Escala da UI','uiScale',.7,1.2,.05);slider('Opacidade do fundo','uiOpacity',60,100,5);colorChoice('Cor principal','color');check('Quick Bar (Fly / Jump / Speed)','quickbar')
   section('ATALHOS (BACKSPACE REMOVE)');action('Mostrar / esconder: RightShift (fixo)',function()notify('RIGHTSHIFT')end)
   for _,item in ipairs({{'Fly','fly'},{'Infinite Jump','jump'},{'WalkSpeed','speed'},{'NoClip','noclip'},{'Legitbot','legit'},{'Ragebot','rage'},{'ESP','esp'},{'Panic','panic'},{'Quick Bar','quickbar'}})do keybind(item[1],item[2])end
   section('PERFIS');action('Salvar configuracao',save);action('Carregar configuracao',function()load();render('Settings')end)
@@ -221,11 +223,21 @@ local function getESP(p)
  obj.dist=text(overlay,'',10,Color3.fromRGB(210,220,235));obj.dist.TextXAlignment=Enum.TextXAlignment.Center
  obj.look=text(overlay,'',10,Color3.fromRGB(255,200,60),true);obj.look.TextXAlignment=Enum.TextXAlignment.Center
  obj.highlight=mk('Highlight',gui,{Enabled=false,FillTransparency=.55,OutlineTransparency=0,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,FillColor=C.chamColor,OutlineColor=C.chamColor})
- if drawingAvailable then
-  local ok=pcall(function()obj.tracer=newDraw('Line',{Thickness=1,Visible=false});obj.gaze=newDraw('Line',{Thickness=1,Visible=false});obj.bones={};for i=1,8 do obj.bones[i]=newDraw('Line',{Thickness=1,Visible=false})end end)
-  if not ok then drawingAvailable=false end
- end
+ -- Tracers e skeleton usam GUI nativa: funciona mesmo sem Drawing API.
+ obj.tracer=mk('Frame',overlay,{BorderSizePixel=0,BackgroundColor3=C.tracerColor,Visible=false,AnchorPoint=Vector2.new(0,.5)})
+ obj.gaze=mk('Frame',overlay,{BorderSizePixel=0,BackgroundColor3=C.color,Visible=false,AnchorPoint=Vector2.new(0,.5)})
+ obj.bones={}
+ for i=1,8 do obj.bones[i]=mk('Frame',overlay,{BorderSizePixel=0,BackgroundColor3=C.skeletonColor,Visible=false,AnchorPoint=Vector2.new(0,.5)})end
  espObjects[p]=obj;return obj
+end
+local function drawLine(frame,a,b,col)
+ local delta=b-a;local len=delta.Magnitude
+ frame.Visible=len>1
+ if len<=1 then return end
+ frame.Position=UDim2.fromOffset(a.X,a.Y)
+ frame.Size=UDim2.fromOffset(len,2)
+ frame.Rotation=math.deg(math.atan2(delta.Y,delta.X))
+ frame.BackgroundColor3=col
 end
 local function hideESP(obj)
  for _,k in ipairs({'box','name','hpBg','dist','look'})do obj[k].Visible=false end;obj.highlight.Enabled=false
@@ -253,13 +265,13 @@ local function updateESP()
       local status=dot>.94 and 'LOCKING' or dot>.72 and 'LOOKING' or ''
       obj.look.Text=status;obj.look.TextColor3=status=='LOCKING' and Color3.fromRGB(255,75,80) or Color3.fromRGB(255,210,70);obj.look.Position=UDim2.fromOffset(x-28,y+height+17);obj.look.Size=UDim2.fromOffset(width+56,15);obj.look.Visible=status~=''
      end
-     if obj.tracer then obj.tracer.Visible=C.tracers;obj.tracer.From=Vector2.new(cam.ViewportSize.X/2,cam.ViewportSize.Y);obj.tracer.To=Vector2.new(pt.X,bottom.Y);obj.tracer.Color=C.tracerColor end
-     if obj.gaze then local a=cam:WorldToViewportPoint(head.Position);local b=cam:WorldToViewportPoint(head.Position+head.CFrame.LookVector*8);obj.gaze.Visible=C.look;obj.gaze.From=Vector2.new(a.X,a.Y);obj.gaze.To=Vector2.new(b.X,b.Y);obj.gaze.Color=C.color end
+     if obj.tracer then obj.tracer.Visible=C.tracers;if C.tracers then drawLine(obj.tracer,Vector2.new(cam.ViewportSize.X/2,cam.ViewportSize.Y),Vector2.new(pt.X,bottom.Y),C.tracerColor)end end
+     if obj.gaze then local a=cam:WorldToViewportPoint(head.Position);local b=cam:WorldToViewportPoint(head.Position+head.CFrame.LookVector*8);obj.gaze.Visible=C.look;if C.look then drawLine(obj.gaze,Vector2.new(a.X,a.Y),Vector2.new(b.X,b.Y),C.color)end end
      if obj.bones then
       local pairsR15={{'Head','UpperTorso'},{'UpperTorso','LowerTorso'},{'UpperTorso','LeftUpperArm'},{'LeftUpperArm','LeftLowerArm'},{'UpperTorso','RightUpperArm'},{'RightUpperArm','RightLowerArm'},{'LowerTorso','LeftUpperLeg'},{'LowerTorso','RightUpperLeg'}}
       local pairsR6={{'Head','Torso'},{'Torso','Left Arm'},{'Torso','Right Arm'},{'Torso','Left Leg'},{'Torso','Right Leg'}}
       local joints=h.RigType==Enum.HumanoidRigType.R15 and pairsR15 or pairsR6
-      for i,line in ipairs(obj.bones)do local j=joints[i];local a=j and ch:FindFirstChild(j[1]);local b=j and ch:FindFirstChild(j[2]);line.Visible=C.skeleton and a~=nil and b~=nil and (not C.smartEsp or dist<500);if line.Visible then local ap=cam:WorldToViewportPoint(a.Position);local bp=cam:WorldToViewportPoint(b.Position);line.From=Vector2.new(ap.X,ap.Y);line.To=Vector2.new(bp.X,bp.Y);line.Color=C.skeletonColor end end
+      for i,line in ipairs(obj.bones)do local j=joints[i];local a=j and ch:FindFirstChild(j[1]);local b=j and ch:FindFirstChild(j[2]);line.Visible=C.skeleton and a~=nil and b~=nil and (not C.smartEsp or dist<500);if line.Visible then local ap=cam:WorldToViewportPoint(a.Position);local bp=cam:WorldToViewportPoint(b.Position);drawLine(line,Vector2.new(ap.X,ap.Y),Vector2.new(bp.X,bp.Y),C.skeletonColor) end end
      end
     end
    end
@@ -316,8 +328,8 @@ connect(RS.Heartbeat,function(dt)
  frameCount=frameCount+1;if os.clock()-fpsTime>=1 then fps=math.floor(frameCount/(os.clock()-fpsTime));frameCount=0;fpsTime=os.clock()end
  fpsLabel.Visible=C.fps;fpsLabel.Text='FPS: '..fps
  tickCounter=tickCounter+dt;radarTick=radarTick+dt;movementTick=movementTick+dt;lightingTick=lightingTick+dt
- if tickCounter>=(C.performance and .25 or .12) then tickCounter=0;pcall(updateESP)end
- if radarTick>=.3 then radarTick=0;pcall(updateRadar);pcall(updateArrows);pcall(updateTargetInfo);updateQuick()end
+ if tickCounter>=(C.performance and .16 or .045) then tickCounter=0;if C.esp then pcall(updateESP)else for _,o in pairs(espObjects)do hideESP(o)end end end
+ if radarTick>=.3 then radarTick=0;if C.radar then pcall(updateRadar)else radarFrame.Visible=false end;if C.arrows then pcall(updateArrows)end;if C.targetInfo then pcall(updateTargetInfo)else targetLabel.Visible=false end;updateQuick()end
 end)
 local aimCache=nil;local aimClock=0;local aimToggle=false
 connect(UIS.InputBegan,function(i,gp)if not gp and i.UserInputType==Enum.UserInputType.MouseButton2 and C.aimMode=='Alternar' then aimToggle=not aimToggle end end)
@@ -328,7 +340,7 @@ connect(RS.RenderStepped,function(dt)
  local active=C.aimMode=='Sempre ativo' or (C.aimMode=='Alternar' and aimToggle) or (C.aimMode=='Segurar' and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)) or C.mobileAim
  if (rage or legit) and active then
   aimClock=aimClock+dt
-  if aimClock>=.09 or not aimCache or not aimCache.Parent then aimClock=0;aimCache=findTarget(rage)end
+  if aimClock>=.12 or not aimCache or not aimCache.Parent then aimClock=0;aimCache=findTarget(rage)end
   local part=aimCache
   if part then
    local aimPos=part.Position
