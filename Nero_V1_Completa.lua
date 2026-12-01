@@ -118,11 +118,72 @@ local function load()
  if C.legit and C.rage then C.rage=false end
  scaler.Scale=C.uiScale;root.BackgroundTransparency=1-C.uiOpacity/100;cam.FieldOfView=C.fov;workspace.Gravity=C.gravity and C.gravityValue or savedGravity;updateFlyButtons();quick.Visible=C.quickbar;notify('CONFIG CARREGADA')
 end
--- ESP de minerios DEGRADE: somente objetos replicados ao cliente.
-local oreObjects={}
-local oreColors={iron=Color3.fromRGB(130,195,255),sulfur=Color3.fromRGB(255,220,55),stone=Color3.fromRGB(185,185,185)}
-local function oreKind(name)
- name=string.lower(name):gsub('^%s+',''):gsub('%s+
+
+-- Marcadores de minerios: objetos ja carregados no cliente
+local oreMarkers={}
+local oreColors={iron=Color3.fromRGB(120,195,255),sulfur=Color3.fromRGB(255,220,55),stone=Color3.fromRGB(190,190,190)}
+local function oreType(n)
+ n=string.lower(n)
+ if n=='iron' or n=='iron ore' or n=='ori' then return 'iron' end
+ if n=='sulfur' or n=='sulfur ori' or n=='sulfur ore' then return 'sulfur' end
+ if n=='stone' or n=='stone ore' then return 'stone' end
+end
+local function orePart(o)
+ if o:IsA('BasePart') then return o end
+ if o:IsA('Model') then return o.PrimaryPart or o:FindFirstChildWhichIsA('BasePart',true) end
+end
+local function clearOre()
+ for o,v in pairs(oreMarkers) do pcall(function()v.gui:Destroy()end);oreMarkers[o]=nil end
+end
+local oreClock=0
+local function updateOre(dt)
+ oreClock=oreClock+dt
+ if not C.oreMarkers then if next(oreMarkers) then clearOre() end;return end
+ if oreClock<2.5 then return end
+ oreClock=0
+ local root=me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+ if not root then return end
+ local count=0
+ for obj,entry in pairs(oreMarkers) do
+  local p=orePart(obj)
+  local enabled=C['ore'..entry.kind:sub(1,1):upper()..entry.kind:sub(2)]
+  if not p or not obj.Parent or not enabled or (p.Position-root.Position).Magnitude>C.oreRange then
+   entry.gui:Destroy();oreMarkers[obj]=nil
+  else
+   entry.label.Text=string.format('%s | %d studs',entry.kind:upper(),math.floor((p.Position-root.Position).Magnitude))
+   count=count+1
+  end
+ end
+ if count>=100 then return end
+ local n=0
+ for _,obj in ipairs(workspace:GetDescendants()) do
+  n=n+1;if n%500==0 then task.wait() end
+  if dead or not C.oreMarkers then return end
+  if (obj:IsA('Model') or obj:IsA('BasePart')) and not oreMarkers[obj] then
+   local kind=oreType(obj.Name)
+   if kind and C['ore'..kind:sub(1,1):upper()..kind:sub(2)] then
+    local parent=obj.Parent;local nested=false
+    while parent and parent~=workspace do
+     if oreType(parent.Name) then nested=true;break end
+     parent=parent.Parent
+    end
+    local p=orePart(obj)
+    if not nested and p and (p.Position-root.Position).Magnitude<=C.oreRange then
+     local bill=Instance.new('BillboardGui')
+     bill.Name='NeroOreESP';bill.Adornee=p;bill.AlwaysOnTop=true
+     bill.Size=UDim2.fromOffset(150,34);bill.StudsOffsetWorldSpace=Vector3.new(0,3,0);bill.Parent=gui
+     local label=Instance.new('TextLabel');label.Size=UDim2.fromScale(1,1)
+     label.BackgroundTransparency=.3;label.BackgroundColor3=Color3.fromRGB(12,17,25)
+     label.TextColor3=oreColors[kind];label.Font=Enum.Font.GothamBold;label.TextSize=13
+     label.Parent=bill;label.Text=string.format('%s | %d studs',kind:upper(),math.floor((p.Position-root.Position).Magnitude))
+     oreMarkers[obj]={gui=bill,label=label,kind=kind};count=count+1
+     if count>=100 then break end
+    end
+   end
+  end
+ end
+end
+local function render(tab)
  selectedTab=tab;clearRows();section(tab:upper())
  if tab=='Player' then
   check('WalkSpeed','speed');slider('Velocidade','speedValue',16,200,1)
@@ -158,8 +219,8 @@ local function oreKind(name)
   for _,n in ipairs({'Sniper Zeroing','Velocidade de projetil','Recuo por arma','Shot Timing Assist','Penetration Scanner','Visibilidade no helicoptero','No-Recoil por arma','Sniper Prediction'})do unavailable(n)end
  elseif tab=='DEGRADE' then
   section('INTEGRACOES ESPECIFICAS')
-  check('ESP de minerios','oreMarkers');check('Ferro: Iron / Ori','oreIron');check('Enxofre: Sulfur / Sulfur Ori','oreSulfur');check('Pedra: Stone','oreStone');slider('Alcance dos minerios','oreRange',100,3000,100)
-  action('Limpar marcadores de minerio',clearOre)
+  check('ESP de minerios','oreMarkers');check('Ferro: Iron / Ori','oreIron');check('Enxofre: Sulfur','oreSulfur');check('Pedra: Stone','oreStone');slider('Alcance dos minerios','oreRange',100,3000,100)
+  action('Limpar marcadores',clearOre)
   for _,n in ipairs({'Scanner de Bases','Atravessar Portas','Move Fly'})do unavailable(n)end
  elseif tab=='Inicio' then
   section('NERO V1 COMPLETA')
