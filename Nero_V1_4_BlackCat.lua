@@ -1,6 +1,7 @@
--- Nero V1.4 | Black Cat Edition | baseada na V1.3 Lite
+-- Nero V1.1 | ESP de minerios compacto com Chams
 -- NERO V1 | Roblox client / Arceus X | ferramentas locais
 -- Nenhum bypass de anticheat ou Silent Aim universal e prometido.
+if _G.NeroV1Unload then pcall(_G.NeroV1Unload) end
 if _G.NeroV1Unload then pcall(_G.NeroV1Unload) end
 if _G.BluePanelUnload then pcall(_G.BluePanelUnload) end
 local P=game:GetService('Players'); local RS=game:GetService('RunService'); local UIS=game:GetService('UserInputService'); local Lighting=game:GetService('Lighting'); local Http=game:GetService('HttpService')
@@ -19,7 +20,7 @@ C.bunnyHop=false;C.sniperFov=55;C.hudScale=100;C.hudOpacity=90;C.descriptions=tr
 C.oreMarkers=false;C.oreIron=true;C.oreSulfur=true;C.oreStone=true;C.oreRange=1200;C.baseScanner=false;C.weaponProfile='Padrao';C.aimPoint='Head'
 local defaults={}; for k,v in pairs(C) do if type(v)~='table' then defaults[k]=v end end
 local savedGravity=workspace.Gravity; local savedFov=cam.FieldOfView; local savedLighting={Brightness=Lighting.Brightness,ClockTime=Lighting.ClockTime,GlobalShadows=Lighting.GlobalShadows,Ambient=Lighting.Ambient,OutdoorAmbient=Lighting.OutdoorAmbient}
-local gui=Instance.new('ScreenGui'); gui.Name='NeroV1Completa'; gui.ResetOnSpawn=false; gui.IgnoreGuiInset=true; gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; local okParent,customParent=pcall(function()return type(gethui)=='function' and gethui() or nil end); gui.Parent=(okParent and typeof(customParent)=='Instance' and customParent) or me:WaitForChild('PlayerGui')
+local gui=Instance.new('ScreenGui'); gui.Name='NeroV1Completa'; gui.ResetOnSpawn=false; gui.IgnoreGuiInset=true; gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=(gethui and gethui()) or me:WaitForChild('PlayerGui')
 local connections={}; local drawings={}; local uiControls={}; local highlights={}; local dead=false; local fps=60; local frameCount=0; local fpsTime=os.clock(); local selectedTab='Player'; local activeTarget=nil; local flyUp=false; local flyDown=false; local noclipSaved={}; local dragActive=false
 local function connect(sig,fn) local c=sig:Connect(fn); table.insert(connections,c); return c end
 local function mk(class,parent,props) local x=Instance.new(class); for k,v in pairs(props or {}) do x[k]=v end; x.Parent=parent; return x end
@@ -30,45 +31,7 @@ local function button(parent,label,fn) local b=mk('TextButton',parent,{Text=labe
 local root=mk('Frame',gui,{Size=UDim2.fromOffset(620,390),Position=UDim2.new(.5,-310,.5,-195),BackgroundColor3=Color3.fromRGB(13,19,29),BorderSizePixel=0,Active=true});corner(root,9);stroke(root)
 local scaler=mk('UIScale',root,{Scale=1})
 local header=mk('Frame',root,{Size=UDim2.new(1,0,0,43),BackgroundColor3=Color3.fromRGB(20,31,46),BorderSizePixel=0});corner(header,8)
-local brand=text(header,'NERO V1.4 / BLACK CAT',14,Color3.fromRGB(87,173,255),true);brand.Position=UDim2.fromOffset(16,11);brand.Size=UDim2.fromOffset(260,24)
--- Cartoon cat is parented to the draggable root, so it follows the window.
-local cat=mk('Frame',root,{Name='BlackCatMascot',Size=UDim2.fromOffset(86,79),Position=UDim2.new(1,-153,0,-69),BackgroundTransparency=1,ClipsDescendants=false,ZIndex=12})
-local catBlue=Color3.fromRGB(70,166,255)
-local catBlack=Color3.fromRGB(9,13,24)
-local function catPiece(name,size,pos,color,roundness,rotation)
- local f=mk('Frame',cat,{Name=name,Size=size,Position=pos,BackgroundColor3=color,BorderSizePixel=0,ZIndex=13,Rotation=rotation or 0})
- if roundness then corner(f,roundness) end
- return f
-end
-local tail=catPiece('Tail',UDim2.fromOffset(12,51),UDim2.fromOffset(64,24),catBlack,9,30)
-local tailTip=mk('UICorner',tail,{CornerRadius=UDim.new(1,0)})
-local body=catPiece('Body',UDim2.fromOffset(54,42),UDim2.fromOffset(16,32),catBlack,24)
-local earL=catPiece('EarLeft',UDim2.fromOffset(20,23),UDim2.fromOffset(19,5),catBlack,4,-24)
-local earR=catPiece('EarRight',UDim2.fromOffset(20,23),UDim2.fromOffset(49,5),catBlack,4,24)
-local face=catPiece('Head',UDim2.fromOffset(61,48),UDim2.fromOffset(13,13),catBlack,22)
-local eyeL=catPiece('EyeLeft',UDim2.fromOffset(9,13),UDim2.fromOffset(27,33),catBlue,7)
-local eyeR=catPiece('EyeRight',UDim2.fromOffset(9,13),UDim2.fromOffset(53,33),catBlue,7)
-local nose=catPiece('Nose',UDim2.fromOffset(5,4),UDim2.fromOffset(42,47),Color3.fromRGB(129,190,255),4)
-local pawL=catPiece('PawLeft',UDim2.fromOffset(17,12),UDim2.fromOffset(20,64),catBlack,8)
-local pawR=catPiece('PawRight',UDim2.fromOffset(17,12),UDim2.fromOffset(50,64),catBlack,8)
-local TS=game:GetService('TweenService')
-local tailTween=TS:Create(tail,TweenInfo.new(1.35,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Rotation=-22})
-tailTween:Play()
-task.spawn(function()
- while not dead and cat.Parent do
-  task.wait(3.5)
-  if dead or not cat.Parent then break end
-  eyeL.Size=UDim2.fromOffset(9,2);eyeR.Size=UDim2.fromOffset(9,2)
-  task.wait(.15)
-  if not dead and cat.Parent then eyeL.Size=UDim2.fromOffset(9,13);eyeR.Size=UDim2.fromOffset(9,13) end
- end
-end)
-local catTouch=mk('TextButton',cat,{Name='PetCat',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',ZIndex=15})
-connect(catTouch.Activated,function()
- if dead then return end
- local t=TS:Create(face,TweenInfo.new(.13,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,true),{Position=UDim2.fromOffset(13,8)})
- t:Play()
-end)
+local brand=text(header,'NERO V1.3 / CLIENT',14,C.color,true);brand.Position=UDim2.fromOffset(16,11);brand.Size=UDim2.fromOffset(260,24)
 local hide=button(header,'—',function() root.Visible=false end);hide.Size=UDim2.fromOffset(30,27);hide.Position=UDim2.new(1,-39,0,8)
 local tabs=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,35),BackgroundTransparency=1,ScrollBarThickness=3,ScrollingDirection=Enum.ScrollingDirection.X,CanvasSize=UDim2.fromOffset(870,0)});mk('UIListLayout',tabs,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5)})
 local content=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,91),Size=UDim2.new(1,-24,1,-103),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new()});
@@ -76,13 +39,13 @@ local layout=mk('UIListLayout',content,{Padding=UDim.new(0,7),SortOrder=Enum.Sor
 local quick=mk('Frame',gui,{Size=UDim2.fromOffset(350,43),Position=UDim2.new(.5,-175,1,-60),BackgroundColor3=Color3.fromRGB(15,24,37),BorderSizePixel=0});corner(quick,8);stroke(quick)
 quick.Visible=C.quickbar
 local quickLayout=mk('UIListLayout',quick,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5),HorizontalAlignment=Enum.HorizontalAlignment.Center,VerticalAlignment=Enum.VerticalAlignment.Center})
-local open=button(gui,'N',function()root.Visible=not root.Visible end);open.Size=UDim2.fromOffset(42,42);open.Position=UDim2.fromOffset(10,90)
+local open=button(gui,'BP',function()root.Visible=not root.Visible end);open.Size=UDim2.fromOffset(42,42);open.Position=UDim2.fromOffset(10,90)
 local flyUpBtn=button(gui,'▲',function()end);flyUpBtn.Size=UDim2.fromOffset(43,42);flyUpBtn.Position=UDim2.new(1,-53,.62,0)
 local flyDownBtn=button(gui,'▼',function()end);flyDownBtn.Size=UDim2.fromOffset(43,42);flyDownBtn.Position=UDim2.new(1,-53,.62,48)
 local function flyTouch(b,key) connect(b.InputBegan,function(i)if i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 then if key=='up' then flyUp=true else flyDown=true end end end);connect(b.InputEnded,function(i)if i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 then if key=='up' then flyUp=false else flyDown=false end end end)end
 flyTouch(flyUpBtn,'up');flyTouch(flyDownBtn,'down')
 local function updateFlyButtons()flyUpBtn.Visible=C.fly;flyDownBtn.Visible=C.fly end
-local function notify(msg)brand.Text='NERO V1.4  /  '..msg;task.delay(2,function()if not dead and brand.Parent then brand.Text='NERO V1.4  /  BLACK CAT' end end)end
+local function notify(msg)brand.Text='NERO V1  /  '..msg;task.delay(2,function()if not dead and brand.Parent then brand.Text='NERO V1  /  CLIENT' end end)end
 local function char()local ch=me.Character;return ch,ch and ch:FindFirstChildOfClass('Humanoid'),ch and ch:FindFirstChild('HumanoidRootPart')end
 local function setNoclip(on)
  if not on then for part,val in pairs(noclipSaved)do if part and part.Parent then pcall(function()part.CanCollide=val end)end end;table.clear(noclipSaved)end
@@ -443,6 +406,53 @@ _G.NeroV1Unload=function()
  for _,d in ipairs(drawings)do pcall(function()d:Remove()end)end
  for _,o in pairs(espObjects)do for _,v in pairs(o)do if typeof(v)=='Instance' then pcall(function()v:Destroy()end)end end end
  pcall(function()local _,h=char();if h then h.PlatformStand=false;h.WalkSpeed=16;h.JumpPower=50 end end)
- tailTween:Cancel();gui:Destroy();_G.NeroV1Unload=nil
+ gui:Destroy();_G.NeroV1Unload=nil
 end
 render('Inicio');updateFlyButtons();notify('PRONTO')
+
+-- Nero V1.4 Black Cat cosmetic extension; V1.3 initialization remains intact.
+task.defer(function()
+ local ok,err=pcall(function()
+  local TS=game:GetService('TweenService')
+  if dead or not root or not root.Parent then return end
+  brand.Text='NERO V1.4 / BLACK CAT'
+  local cat=mk('Frame',root,{Name='BlackCatMascot',Size=UDim2.fromOffset(86,80),Position=UDim2.new(1,-145,0,-68),BackgroundTransparency=1,ZIndex=12})
+  local blue=Color3.fromRGB(74,165,255)
+  local black=Color3.fromRGB(9,13,24)
+  local function part(name,w,h,x,y,color,r,rot)
+   local p=mk('Frame',cat,{Name=name,Size=UDim2.fromOffset(w,h),Position=UDim2.fromOffset(x,y),BackgroundColor3=color,BorderSizePixel=0,ZIndex=13,Rotation=rot or 0})
+   corner(p,r or 8)
+   return p
+  end
+  local tail=part('Tail',12,49,64,26,black,9,24)
+  part('Body',54,42,16,32,black,21)
+  part('EarL',20,23,19,6,black,4,-24)
+  part('EarR',20,23,49,6,black,4,24)
+  local head=part('Head',61,48,13,13,black,22)
+  local eyeL=part('EyeL',9,13,27,33,blue,7)
+  local eyeR=part('EyeR',9,13,53,33,blue,7)
+  part('Nose',5,4,42,47,blue,4)
+  part('PawL',17,12,20,64,black,8)
+  part('PawR',17,12,50,64,black,8)
+  local tailTween=TS:Create(tail,TweenInfo.new(1.3,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Rotation=-20})
+  tailTween:Play()
+  local tap=mk('TextButton',cat,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',ZIndex=15})
+  connect(tap.Activated,function()
+   if dead then return end
+   TS:Create(head,TweenInfo.new(.16,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,true),{Position=UDim2.fromOffset(13,8)}):Play()
+  end)
+  task.spawn(function()
+   while not dead and cat.Parent do
+    task.wait(3.5)
+    if dead or not cat.Parent then break end
+    eyeL.Size=UDim2.fromOffset(9,2);eyeR.Size=UDim2.fromOffset(9,2)
+    task.wait(.15)
+    if not dead and cat.Parent then
+     eyeL.Size=UDim2.fromOffset(9,13);eyeR.Size=UDim2.fromOffset(9,13)
+    end
+   end
+   tailTween:Cancel()
+  end)
+ end)
+ if not ok then warn('Nero V1.4 cosmetic error: '..tostring(err)) end
+end)
