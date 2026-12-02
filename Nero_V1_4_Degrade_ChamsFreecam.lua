@@ -240,13 +240,13 @@ local function dgCamera(on)
  if selectedTab=='DEGRADE' then for _,update in ipairs(uiControls)do pcall(update)end end
 end
 local dgControlGui=mk('ScreenGui',me:WaitForChild('PlayerGui'),{Name='NeroIntegratedDegradeControls',ResetOnSpawn=false,DisplayOrder=34})
-dgControls=mk('Frame',dgControlGui,{Position=UDim2.new(1,-162,1,-176),Size=UDim2.fromOffset(156,165),BackgroundTransparency=1,Visible=false})
+dgControls=mk('Frame',dgControlGui,{Position=UDim2.new(1,-162,1,-225),Size=UDim2.fromOffset(156,210),BackgroundTransparency=1,Visible=false})
 local dgExit=button(dgControls,'SAIR FREECAM',function()dgCamera(false)end)
-dgExit.Position=UDim2.fromOffset(20,-35);dgExit.Size=UDim2.fromOffset(116,30)
+dgExit.Position=UDim2.fromOffset(20,0);dgExit.Size=UDim2.fromOffset(116,30)
 dgExit.BackgroundColor3=Color3.fromRGB(120,38,55)
 local dgDirections={F=Vector3.new(0,0,-1),B=Vector3.new(0,0,1),L=Vector3.new(-1,0,0),R=Vector3.new(1,0,0),U=Vector3.new(0,1,0),D=Vector3.new(0,-1,0)}
 for _,v in ipairs({{'F',52,0},{'L',0,43},{'R',104,43},{'B',52,86},{'U',0,128},{'D',78,128}})do
- local b=mk('TextButton',dgControls,{Position=UDim2.fromOffset(v[2],v[3]),Size=UDim2.fromOffset((v[1]=='U' or v[1]=='D') and 76 or 49,34),Text=v[1],TextColor3=Color3.new(1,1,1),TextSize=13,BackgroundColor3=Color3.fromRGB(20,84,143)})
+ local b=mk('TextButton',dgControls,{Position=UDim2.fromOffset(v[2],v[3]+39),Size=UDim2.fromOffset((v[1]=='U' or v[1]=='D') and 76 or 49,34),Text=v[1],TextColor3=Color3.new(1,1,1),TextSize=13,BackgroundColor3=Color3.fromRGB(20,84,143)})
  corner(b,6)
  connect(b.InputBegan,function(i)if i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 then dgMove[v[1]]=true end end)
  connect(b.InputEnded,function(i)if i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 then dgMove[v[1]]=nil end end)
