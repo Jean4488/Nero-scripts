@@ -443,7 +443,8 @@ end
 local function neroUpdateRivalHud()
  if not C.rivalHud then neroRivalHud.Visible=false;return end
  local id=neroRivalSelected
- local ok,p=id and neroRivalOnline(id)
+ local ok,p=false,nil
+ if id then ok,p=neroRivalOnline(id)end
  if not ok then
   id=nil;p=nil
   for _,candidate in ipairs(P:GetPlayers())do
