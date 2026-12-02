@@ -122,12 +122,12 @@ end
 
 -- Marcadores de minerios: objetos ja carregados no cliente
 local oreMarkers={}
-local oreColors={iron=Color3.fromRGB(95,100,110),sulfur=Color3.fromRGB(255,220,55),stone=Color3.fromRGB(190,190,190)}
+local oreColors={iron=Color3.fromRGB(95,160,215),sulfur=Color3.fromRGB(255,220,55),stone=Color3.fromRGB(190,190,190)}
 local function oreType(n)
  n=string.lower(n)
- if n=='iron' or n=='iron ore' or n=='ori' then return 'iron' end
- if n=='sulfur' or n=='sulfur ori' or n=='sulfur ore' then return 'sulfur' end
- if n=='stone' or n=='stone ore' then return 'stone' end
+ if n=='metalore' then return 'iron' end
+ if n=='sulfurore' then return 'sulfur' end
+ if n=='stonerock' then return 'stone' end
 end
 local function orePart(o)
  if o:IsA('BasePart') then return o end
@@ -151,7 +151,7 @@ local function updateOre(dt)
   if not p or not obj.Parent or not enabled or (p.Position-root.Position).Magnitude>C.oreRange then
    entry.gui:Destroy();if entry.highlight then entry.highlight:Destroy() end;oreMarkers[obj]=nil
   else
-   entry.label.Text=string.format('%s | %d studs',entry.kind:upper(),math.floor((p.Position-root.Position).Magnitude))
+   entry.label.Text=string.format('%s | %d studs',(entry.kind=='iron' and 'METAL' or entry.kind=='stone' and 'PEDRA' or 'ENXOFRE'),math.floor((p.Position-root.Position).Magnitude))
    count=count+1
   end
  end
@@ -176,7 +176,7 @@ local function updateOre(dt)
      local label=Instance.new('TextLabel');label.Size=UDim2.fromScale(1,1)
      label.BackgroundTransparency=1;label.TextStrokeTransparency=.3;label.TextStrokeColor3=Color3.fromRGB(0,0,0)
      label.TextColor3=oreColors[kind];label.Font=Enum.Font.GothamBold;label.TextSize=11
-     label.Parent=bill;label.Text=string.format('%s | %d studs',kind:upper(),math.floor((p.Position-root.Position).Magnitude))
+     label.Parent=bill;label.Text=string.format('%s | %d studs',(kind=='iron' and 'METAL' or kind=='stone' and 'PEDRA' or 'ENXOFRE'),math.floor((p.Position-root.Position).Magnitude))
      local hl=Instance.new('Highlight');hl.Name='NeroOreChams';hl.Adornee=obj;hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;hl.FillColor=oreColors[kind];hl.OutlineColor=oreColors[kind];hl.FillTransparency=.5;hl.OutlineTransparency=.1;hl.Parent=gui
      oreMarkers[obj]={gui=bill,label=label,highlight=hl,kind=kind};count=count+1
      if count>=100 then break end
