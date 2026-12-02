@@ -1145,6 +1145,10 @@ end)
 connect(UIS.InputEnded,function(i)
  if i.KeyCode==Enum.KeyCode.CapsLock then neroCapsHeld=false end
 end)
+connect(UIS.WindowFocusReleased,function()
+ neroCapsHeld=false;neroCapsTouchHeld=false;neroCapsTouchInput=nil
+ neroCapsTarget=nil;neroWasHoldingCaps=false
+end)
 
 RS:BindToRenderStep('NeroV14AimCamera',Enum.RenderPriority.Camera.Value+1,function(dt)
  if dead then return end
