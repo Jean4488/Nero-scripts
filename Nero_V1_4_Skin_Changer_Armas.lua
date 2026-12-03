@@ -1464,21 +1464,23 @@ local function neroSkinPaintContainer(container,excludeArms,palette)
   end
  end
  table.sort(parts,function(a,b)return a.Name<b.Name end)
+ local painted=0
  for i,part in ipairs(parts)do
   neroSkinCapturePart(part)
   local tier=neroSkinAccentPart(part.Name,i)
   local color=tier==3 and palette.accent or
     tier==2 and palette.second or palette.base
   local finish=tier==3 and palette.accentMaterial or palette.material
-  pcall(function()
+  local ok=pcall(function()
    part.Color=color
    part.Material=finish
    part.MaterialVariant=''
    part.Reflectance=tier==3 and .08 or .015
-   if C.skinOverrideTextures and part:IsA('MeshPart') then
-    part.TextureID=''
-   end
   end)
+  if ok then painted=painted+1 end
+  if C.skinOverrideTextures and part:IsA('MeshPart') then
+   pcall(function()part.TextureID='' end)
+  end
  end
  if C.skinOverrideTextures then
   for _,node in ipairs(appearances)do
@@ -1496,7 +1498,7 @@ local function neroSkinPaintContainer(container,excludeArms,palette)
    end
   end
  end
- if C.skinGlow and #parts>0 then
+ if C.skinGlow and painted>0 then
   local host=container:IsA('Tool') and
      (container:FindFirstChild('Handle') or parts[1]) or parts[1]
   if host and host:IsA('BasePart') then
@@ -1512,7 +1514,7 @@ local function neroSkinPaintContainer(container,excludeArms,palette)
    neroSkinGlows[#neroSkinGlows+1]=glow
   end
  end
- return #parts
+ return painted
 end
 neroSkinRefresh=function()
  if neroSkinBusy or dead then return end
@@ -1579,8 +1581,12 @@ local function neroSkinBindCamera(camera)
    if node:IsA('Model') then neroSkinSchedule()end
   end)
   neroSkinCamDescendant=camera.DescendantAdded:Connect(function(node)
+   if not C.skinEnabled or neroSkinBusy then return end
    if node:IsA('BasePart') or node:IsA('SurfaceAppearance') then
-    neroSkinSchedule()
+    local currentRoot=neroSkinViewRoot(neroSkinEquippedTool())
+    if currentRoot and node:IsDescendantOf(currentRoot) then
+     neroSkinSchedule()
+    end
    end
   end)
  end
