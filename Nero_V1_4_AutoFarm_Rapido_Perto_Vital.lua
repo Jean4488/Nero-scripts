@@ -623,6 +623,26 @@ end)
 -- ferramenta normal e Tool:Activate, que pode exigir integracao por jogo.
 do
  local Pathfinding=game:GetService('PathfindingService')
+ local farmControls=nil
+ local farmControlsDisabled=false
+ local function farmDisablePlayerControls()
+  if farmControlsDisabled then return end
+  local scripts=me:FindFirstChild('PlayerScripts')
+  local module=scripts and scripts:FindFirstChild('PlayerModule')
+  if not module then return end
+  local ok,ctrl=pcall(function()return require(module):GetControls()end)
+  if ok and ctrl then
+   local done=pcall(function()ctrl:Disable()end)
+   if done then farmControls=ctrl;farmControlsDisabled=true end
+  end
+ end
+ local function farmRestorePlayerControls()
+  if farmControlsDisabled and farmControls then
+   pcall(function()farmControls:Enable()end)
+  end
+  farmControls=nil;farmControlsDisabled=false
+ end
+
  local farmEpoch=0
  local farmTarget=nil
  local farmTargetPart=nil
@@ -1236,36 +1256,49 @@ do
   if not goal then return false end
   return farmWalkTo(token,goal,resource,part)
  end
+
  local function farmWeakspot(resource,part,rootPart)
-  -- Busca marker na altura da ferramenta, nunca na copa da arvore.
-  local base=part.Position
-  local origin=rootPart.Position
+  -- Prioriza pontos vitais na frente do avatar, nao proximidade ao
+  -- centro da malha (modelos grandes podem ter centros muito distantes).
+  local chest=rootPart.Position+Vector3.new(0,-.25,0)
+  local _,surface=farmSurfaceDistance(part,chest)
   local best,bestScore=nil,math.huge
-  for o,kind in pairs(dgKnownObjects)do
-   if kind=='marks' and o.Parent then
-    local pos=dgPosition(o)
+  local params=RaycastParams.new()
+  params.FilterType=Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances={me.Character}
+  params.IgnoreWater=true
+  for marker,kind in pairs(dgKnownObjects)do
+   if kind=='marks' and marker.Parent then
+    local pos=dgPosition(marker)
     if pos then
-     local vertical=pos.Y-origin.Y
-     local horizontal=Vector3.new(pos.X-base.X,0,pos.Z-base.Z).Magnitude
-     if vertical>=-.8 and vertical<=4.2 and horizontal<=7 then
-      local belongs=o:IsDescendantOf(resource)
-      local score=horizontal+math.abs(vertical-1.7)*.5+(belongs and 0 or 2)
-      if score<bestScore then best=pos;bestScore=score end
+     local d=(pos-chest).Magnitude
+     if d<4.4 and math.abs(pos.Y-chest.Y)<3.1 then
+      local belongs=marker:IsDescendantOf(resource)
+      local near=farmSurfaceDistance(part,pos)
+      if belongs or near<2.1 then
+       local ray=workspace:Raycast(chest,pos-chest,params)
+       local visible=not ray or ray.Instance==part or
+         ray.Instance:IsDescendantOf(resource) and
+         (ray.Position-pos).Magnitude<1.35 or
+         ray.Instance==marker or marker:IsA('Attachment') and
+         ray.Instance==marker.Parent
+       if visible then
+        local score=d+(belongs and -.8 or 0)
+        if score<bestScore then best=pos;bestScore=score end
+       end
+      end
      end
     end
    end
   end
-  if best then return best end
-  -- Sem marker, mira no ponto da superficie mais proximo ao personagem.
-  local towards=origin+Vector3.new(0,1.7,0)
-  local localPos=part.CFrame:PointToObjectSpace(towards)
-  local half=part.Size*.5
-  local clamped=Vector3.new(
-   math.clamp(localPos.X,-half.X,half.X),
-   math.clamp(localPos.Y,-half.Y,half.Y),
-   math.clamp(localPos.Z,-half.Z,half.Z))
-  local surface=part.CFrame:PointToWorldSpace(clamped)
-  return Vector3.new(surface.X,math.clamp(surface.Y,origin.Y,origin.Y+3.4),surface.Z)
+  if best then return best,true end
+  -- Fallback apenas na propria superficie de colisao, nao no ar.
+  if surface and (surface-chest).Magnitude>.25 then
+   return surface,false
+  end
+  local fallback=part.Position
+  return Vector3.new(fallback.X,math.clamp(fallback.Y,
+   rootPart.Position.Y-2,rootPart.Position.Y+1),fallback.Z),false
  end
  -- Ativa o golpe com a ferramenta equipada e, quando autorizado pelo
  -- executor, tambem simula o clique real. O servidor pode rejeitar ataques.
@@ -1352,7 +1385,7 @@ do
    if os.clock()-start>14 or strikes>=22 then break end
    if not part.Parent then break end
    local pos=part.Position
-   if farmSurfaceDistance(part,r.Position)>5.4 then
+   if not farmInReach(ch,r,part,resource) then
     farmState('REPOSICIONANDO PARA BATER')
     break
    end
@@ -1362,13 +1395,20 @@ do
    end
    if os.clock()-lastSwing>=interval then
     lastSwing=os.clock()
-    local hit=farmWeakspot(resource,part,r)
+    local hit,vital=farmWeakspot(resource,part,r)
     neroFarmAimActive=C.autoFarmAim
     neroFarmAimWorld=C.autoFarmAim and hit or nil
-    -- A camera e alinhada no RenderStep do assistente de recursos.
-    if C.autoFarmAim then task.wait(.07) end
+    if C.autoFarmAim and hit then
+     -- Alinhamento final antes do golpe, mesmo quando outro sistema
+     -- reescreve a camera depois do RenderStep.
+     local camera=workspace.CurrentCamera
+     if camera and (hit-camera.CFrame.Position).Magnitude>.1 then
+      camera.CFrame=CFrame.lookAt(camera.CFrame.Position,hit)
+     end
+     task.wait(.04)
+    end
     if not farmValid(token) then break end
-    farmState('BATENDO '..farmLabels[kind]..' | '..tool.Name..' | '..(strikes+1))
+    farmState((vital and 'VITAL ' or 'SUPERFICIE ')..farmLabels[kind]..' | '..tool.Name..' | '..(strikes+1))
     if not farmStrike(tool) then
      farmState('ATAQUE NAO DISPONIVEL NA FERRAMENTA')
      break
@@ -1396,6 +1436,7 @@ do
      farmState('PERSONAGEM IMOBILIZADO')
      task.wait(.6)
     else
+     farmDisablePlayerControls()
      farmApplyWalkSpeed(h)
      farmFollowCamera(h)
      farmSample(false)
@@ -1463,6 +1504,7 @@ do
    farmWorking=false;farmTarget=nil;farmTargetPart=nil
    farmStopMovement(token)
    farmRestoreMovement()
+   farmRestorePlayerControls()
    if C.autoFarm then
     C.autoFarm=false
     farmState('ERRO: '..string.sub(farmLastError or 'ROTINA INTERROMPIDA',1,60))
@@ -1478,9 +1520,11 @@ do
    farmState('PARADO')
    farmStopMovement(token)
    farmRestoreMovement()
+   farmRestorePlayerControls()
    return
   end
   if dg.freecam then dgCamera(false) end
+  farmDisablePlayerControls()
   -- Garante movimento comum, independente de outros modificadores da Nero.
   if C.fly then C.fly=false end
   if C.noclip then C.noclip=false;setNoclip(false)end
@@ -1594,7 +1638,7 @@ local neroCapsPriority=false
 local dgHarvestTarget=nil
 local dgHarvestReady=false
 RS:BindToRenderStep('NeroV14HarvestAim',Enum.RenderPriority.Camera.Value+2,function(dt)
- if dead or dg.freecam or neroCapsPriority then
+ if dead or dg.freecam or (neroCapsPriority and not C.autoFarm) then
   dgHarvestTarget=nil;dgHarvestReady=false;return
  end
  -- Reutiliza o mesmo sistema otimizado, priorizando APENAS o alvo do Auto Farm.
