@@ -1114,6 +1114,29 @@ do
     end
    end
   end
+  -- Se nenhum ponto de golpe for encontrado, ainda tenta caminhar
+  -- ate uma posicao segura. A coleta so comeca se o alcance for validado.
+  if #candidates==0 then
+   local origin=r.Position+Vector3.new(0,-.35,0)
+   local _,surface=farmSurfaceDistance(targetPart,origin)
+   if surface then
+    local outward=Vector3.new(origin.X-surface.X,0,origin.Z-surface.Z)
+    if outward.Magnitude<.2 then outward=dir end
+    outward=outward.Unit
+    local sample=surface+outward*2.3
+    local floor=workspace:Raycast(
+      Vector3.new(sample.X,r.Position.Y+18,sample.Z),
+      Vector3.new(0,-60,0),rp)
+    if floor and floor.Normal.Y>.62 then
+     local point=floor.Position+Vector3.new(0,2.45,0)
+     if math.abs(point.Y-r.Position.Y)<5 and
+       (not avoid or (point-avoid).Magnitude>2.5) then
+      candidates[#candidates+1]={point=point,
+        score=(point-r.Position).Magnitude+25}
+     end
+    end
+   end
+  end
   table.sort(candidates,function(a,b)return a.score<b.score end)
   return candidates[1] and candidates[1].point or nil
  end
@@ -1181,6 +1204,8 @@ do
   end
 
   local started=os.clock()
+  local navTimeout=math.clamp((goal-r.Position).Magnitude/
+    math.max(12,h.WalkSpeed)*1.9+6,12,60)
   for i,wp in ipairs(waypoints)do
    currentWaypoint=i
    if not farmValid(token) or not resource.Parent or not targetPart.Parent then
@@ -1216,7 +1241,7 @@ do
      if blocked then return finish(false,'ROTA BLOQUEADA')end
      if moveResult==false then return finish(false,'MOVETO FALHOU') end
      if now-lastProgress>3.2 then return finish(false,'SEM PROGRESSO') end
-     if now-started>23 then return finish(false,'TEMPO ESGOTADO')end
+     if now-started>navTimeout then return finish(false,'TEMPO ESGOTADO')end
      if now-lastRefresh>3.5 then
       h:MoveTo(pos)
       moveResult=nil
@@ -1253,8 +1278,13 @@ do
   end
   farmState('CAMINHANDO ATE '..farmLabels[kind]..' DISTANTE')
   local goal=farmGroundApproach(ch,r,part,resource)
-  if not goal then return false end
-  return farmWalkTo(token,goal,resource,part)
+  if not goal then
+   farmBlacklisted[resource]=os.clock()+9
+   return false
+  end
+  local success=farmWalkTo(token,goal,resource,part)
+  if not success then farmBlacklisted[resource]=os.clock()+9 end
+  return success
  end
 
  local function farmWeakspot(resource,part,rootPart)
@@ -1277,11 +1307,11 @@ do
       local near=farmSurfaceDistance(part,pos)
       if belongs or near<2.1 then
        local ray=workspace:Raycast(chest,pos-chest,params)
-       local visible=not ray or ray.Instance==part or
-         ray.Instance:IsDescendantOf(resource) and
-         (ray.Position-pos).Magnitude<1.35 or
-         ray.Instance==marker or marker:IsA('Attachment') and
-         ray.Instance==marker.Parent
+       local nearImpact=ray and
+         (ray.Instance==part or ray.Instance:IsDescendantOf(resource)) and
+         (ray.Position-pos).Magnitude<1.35
+       local visible=not ray or nearImpact or ray.Instance==marker or
+         marker:IsA('Attachment') and ray.Instance==marker.Parent
        if visible then
         local score=d+(belongs and -.8 or 0)
         if score<bestScore then best=pos;bestScore=score end
