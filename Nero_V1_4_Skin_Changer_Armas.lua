@@ -1677,6 +1677,18 @@ local function neroSkinDrawUI()
   neroSkinRefresh()
   notify(neroSkinCount>0 and 'SKIN APLICADA' or 'SEM ARMA VISUAL')
  end)
+ action('VERIFICAR ARMA / VIEWMODEL',function()
+  local tool=neroSkinEquippedTool()
+  local vm=neroSkinViewRoot(tool)
+  neroSkinStatus='TOOL: '..(tool and tool.Name or 'NAO DETECTADA')..
+   ' | VM: '..(vm and vm.Name or 'NAO DETECTADO')..
+   ' | PECAS: '..neroSkinCount
+ end)
+ action('SALVAR SKIN + CONFIGURACOES',save)
+ action('CARREGAR SKIN + CONFIGURACOES',function()
+  load()
+  task.defer(function()if not dead then render('Skins')end end)
+ end)
  action('RESTAURAR APARENCIA ORIGINAL',function()
   C.skinEnabled=false
   neroSkinRefresh()
