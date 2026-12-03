@@ -855,42 +855,139 @@ local function dgToggleRow(label,key,change)
  b.Size=UDim2.new(1,-12,1,-8);b.Position=UDim2.fromOffset(6,4)
  table.insert(uiControls,refresh);refresh()
 end
+-- Scanner completo mantido: busca em blocos para nao congelar a interface.
+-- Resultados repetidos sao reutilizados por alguns segundos.
+local dgScannerCache=nil
+local dgScannerCacheFilter=nil
+local dgScannerCacheTime=0
+local dgScannerCacheOrigin=nil
+local dgScannerRun=0
 local function dgScanner()
  section('SCANNER DE OBJETOS')
  local row=addRow('Busca',36)
- local input=mk('TextBox',row,{Position=UDim2.fromOffset(8,4),Size=UDim2.new(1,-16,1,-8),PlaceholderText='Filtrar nome de objeto',Text=dgScanFilter,TextColor3=Color3.new(1,1,1),BackgroundColor3=Color3.fromRGB(35,49,68),ClearTextOnFocus=false,TextSize=12})
- connect(input.FocusLost,function()dgScanFilter=input.Text end)
- action('Atualizar scanner',function()dgScanFilter=input.Text;render('DEGRADE')end)
+ local input=mk('TextBox',row,{
+  Position=UDim2.fromOffset(8,4),Size=UDim2.new(1,-16,1,-8),
+  PlaceholderText='Filtrar nome de objeto',
+  Text=dgScanFilter,TextColor3=Color3.new(1,1,1),
+  BackgroundColor3=Color3.fromRGB(35,49,68),
+  ClearTextOnFocus=false,TextSize=12
+ })
+ input.FocusLost:Connect(function()dgScanFilter=input.Text end)
+ action('Atualizar scanner',function()
+  dgScanFilter=input.Text
+  dgScannerCache=nil
+  render('DEGRADE')
+ end)
  local rootPart=me.Character and me.Character:FindFirstChild('HumanoidRootPart')
  if not rootPart then return end
- local found={}
- for i,o in ipairs(workspace:GetDescendants())do
-  if o:IsA('BasePart') and not o:IsDescendantOf(me.Character) then
-   local target=o:FindFirstAncestorOfClass('Model') or o
-   local name=string.lower(target.Name)
-   if dgScanFilter=='' or string.find(name,string.lower(dgScanFilter),1,true) then
-    local dist=(o.Position-rootPart.Position).Magnitude
-    if not found[target] or dist<found[target].dist then found[target]={dist=dist,obj=target} end
+
+ local results=mk('ScrollingFrame',content,{
+  Size=UDim2.new(1,-5,0,164),
+  BackgroundColor3=Color3.fromRGB(21,31,45),
+  BackgroundTransparency=.05,BorderSizePixel=0,
+  ScrollBarThickness=3,CanvasSize=UDim2.new(),
+  AutomaticCanvasSize=Enum.AutomaticSize.Y
+ })
+ corner(results,5)
+ mk('UIPadding',results,{
+  PaddingTop=UDim.new(0,6),PaddingLeft=UDim.new(0,6),
+  PaddingRight=UDim.new(0,6),PaddingBottom=UDim.new(0,6)
+ })
+ mk('UIListLayout',results,{Padding=UDim.new(0,4),
+  SortOrder=Enum.SortOrder.LayoutOrder})
+ local status=text(results,'PROCURANDO OBJETOS...',11,C.color)
+ status.Size=UDim2.new(1,-12,0,24)
+
+ local function showItems(items)
+  if not results.Parent or dead or selectedTab~='DEGRADE' then return end
+  status:Destroy()
+  if not items or #items==0 then
+   local empty=text(results,'Nenhum objeto encontrado com esse filtro.',11)
+   empty.Size=UDim2.new(1,-12,0,24)
+   return
+  end
+  for i=1,math.min(35,#items)do
+   local item=items[i]
+   local obj=item.obj
+   if obj and obj.Parent then
+    local b=button(results,obj.Name..' | '..math.floor(item.dist)..' studs',function()
+     if not obj or not obj.Parent then return end
+     if dgMarkers[obj] then dgClear(obj)
+     else
+      local pos,part=dgPosition(obj)
+      if part then
+       local h=mk('Highlight',dgControlGui,{
+        Adornee=obj,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,
+        FillTransparency=.7
+       })
+       local bill=mk('BillboardGui',dgControlGui,{
+        Adornee=part,AlwaysOnTop=true,Size=UDim2.fromOffset(160,22)
+       })
+       local lbl=mk('TextLabel',bill,{
+        Size=UDim2.fromScale(1,1),BackgroundTransparency=1,
+        Text=obj.Name,TextColor3=Color3.new(1,1,1),TextSize=11
+       })
+       dgMarkers[obj]={h,bill,lbl,kind='manual'}
+      end
+     end
+    end)
+    b.Size=UDim2.new(1,-10,0,29)
    end
   end
  end
- local sorted={}
- for _,v in pairs(found)do table.insert(sorted,v)end
- table.sort(sorted,function(a,b)return a.dist<b.dist end)
- for i=1,math.min(35,#sorted)do
-  local item=sorted[i]
-  action(item.obj.Name..' | '..math.floor(item.dist)..'m',function()
-   if dgMarkers[item.obj] then dgClear(item.obj) else
-    local pos,part=dgPosition(item.obj)
-    if part then
-     local h=mk('Highlight',dgControlGui,{Adornee=item.obj,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,FillTransparency=.7})
-     local b=mk('BillboardGui',dgControlGui,{Adornee=part,AlwaysOnTop=true,Size=UDim2.fromOffset(160,22)})
-     local t=mk('TextLabel',b,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=item.obj.Name,TextColor3=Color3.new(1,1,1),TextSize=11})
-     dgMarkers[item.obj]={h,b,t,kind='manual'}
-    end
-   end
-  end)
+
+ dgScannerRun=dgScannerRun+1
+ local generation=dgScannerRun
+ local filter=string.lower(dgScanFilter)
+ local origin=rootPart.Position
+ if dgScannerCache and dgScannerCacheFilter==filter and
+  os.clock()-dgScannerCacheTime<8 and dgScannerCacheOrigin and
+  (dgScannerCacheOrigin-origin).Magnitude<32 then
+  showItems(dgScannerCache)
+  return
  end
+ task.spawn(function()
+  local ok,err=pcall(function()
+   local found={}
+   local stack=workspace:GetChildren()
+   local count=0
+   local character=me.Character
+   while #stack>0 do
+    if dead or generation~=dgScannerRun or not results.Parent or
+      selectedTab~='DEGRADE' then return end
+    local o=table.remove(stack)
+    if o and o.Parent then
+     if o:IsA('BasePart') and (not character or not o:IsDescendantOf(character)) then
+      local target=o:FindFirstAncestorOfClass('Model') or o
+      local name=string.lower(target.Name)
+      if filter=='' or string.find(name,filter,1,true) then
+       local dist=(o.Position-origin).Magnitude
+       if not found[target] or dist<found[target].dist then
+        found[target]={dist=dist,obj=target}
+       end
+      end
+     end
+     local children=o:GetChildren()
+     for i=1,#children do stack[#stack+1]=children[i] end
+    end
+    count=count+1
+    if count%200==0 then task.wait() end
+   end
+   local sorted={}
+   for _,entry in pairs(found)do sorted[#sorted+1]=entry end
+   table.sort(sorted,function(a,b)return a.dist<b.dist end)
+   if dead or generation~=dgScannerRun or not results.Parent then return end
+   dgScannerCache=sorted
+   dgScannerCacheFilter=filter
+   dgScannerCacheTime=os.clock()
+   dgScannerCacheOrigin=origin
+   showItems(sorted)
+  end)
+  if not ok and generation==dgScannerRun and results.Parent then
+   status.Text='ERRO NO SCANNER'
+   warn('Nero scanner: '..tostring(err))
+  end
+ end)
 end
 
 
