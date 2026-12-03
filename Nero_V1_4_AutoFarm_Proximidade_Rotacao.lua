@@ -7,7 +7,7 @@ if _G.NeroV1Unload then pcall(_G.NeroV1Unload) end
 if _G.BluePanelUnload then pcall(_G.BluePanelUnload) end
 local P=game:GetService('Players'); local RS=game:GetService('RunService'); local UIS=game:GetService('UserInputService'); local Lighting=game:GetService('Lighting'); local Http=game:GetService('HttpService')
 local me=P.LocalPlayer; local cam=workspace.CurrentCamera
-local C={autoFarmAim=true,autoFarmGoalMode='Ilimitado',autoFarmGoalWood=1000,autoFarmGoalSulfur=1000,autoFarmGoalIron=1000,autoFarmGoalStone=1000,autoFarmTargetWood=5,autoFarmTargetSulfur=5,autoFarmTargetIron=5,autoFarmTargetStone=5,autoFarmAttackMode='Auto',autoFarmAttackInterval=.7,autoFarmSwitchTools=true,autoFarm=false,autoFarmWood=true,autoFarmSulfur=true,autoFarmIron=true,autoFarmStone=true,autoFarmRange=500,freecamSpeed=45,capsAimPoint='Centro',capsLockAim=true,wallAssist=false,showLegitFov=false,showRageFov=false,rivalHud=true,farmHotspots=false,hotspotRange=1200,espVisibleRed=true,espTracerVisibleRed=true,speed=false,speedValue=32,jump=false,jumpPower=false,jumpValue=80,gravity=false,gravityValue=196.2,fly=false,flySpeed=55,noclip=false,
+local C={autoFarmAim=true,autoFarmGoalMode='Ilimitado',autoFarmGoalWood=1000,autoFarmGoalSulfur=1000,autoFarmGoalIron=1000,autoFarmGoalStone=1000,autoFarmTargetWood=5,autoFarmTargetSulfur=5,autoFarmTargetIron=5,autoFarmTargetStone=5,autoFarmAttackMode='Auto',autoFarmAttackInterval=.7,autoFarmSwitchTools=true,autoFarm=false,autoFarmWood=true,autoFarmSulfur=true,autoFarmIron=true,autoFarmStone=true,autoFarmRange=500,autoFarmExplore=true,autoFarmExploreRadius=160,freecamSpeed=45,capsAimPoint='Centro',capsLockAim=true,wallAssist=false,showLegitFov=false,showRageFov=false,rivalHud=true,farmHotspots=false,hotspotRange=1200,espVisibleRed=true,espTracerVisibleRed=true,speed=false,speedValue=32,jump=false,jumpPower=false,jumpValue=80,gravity=false,gravityValue=196.2,fly=false,flySpeed=55,noclip=false,
  legit=false,legitFov=180,legitSmooth=12,legitRange=1500,legitPart='Head',legitWall=true,legitTeam=true,
  rage=false,rageFov=350,rageRange=1500,ragePart='Head',rageWall=true,rageTeam=true,silent=false,silentRange=1500,
  esp=true,names=true,health=true,boxes=true,distance=true,chams=false,skeleton=false,tracers=false,look=false,awareness=false,visibleOnly=false,teamCheck=true,espRange=1500,opacity=80,
@@ -548,6 +548,8 @@ do
  local farmWorking=false
  local farmNoTargetCount=0
  local farmLastError=nil
+ local farmHome=nil
+ local farmRoamTurn=0
 
  local function farmState(msg)
   neroFarmStatus=msg
@@ -766,7 +768,14 @@ do
      local delta=part.Position-myRoot.Position
      local dist=Vector3.new(delta.X,0,delta.Z).Magnitude
      local height=math.abs(delta.Y)
-     if dist<bestDist and height<15 then
+     local partName=string.lower(part.Name)
+     local isFoliage=kind=='wood' and (
+       string.find(partName,'leaf',1,true) or
+       string.find(partName,'leaves',1,true) or
+       string.find(partName,'folha',1,true) or
+       string.find(partName,'branch',1,true) or
+       string.find(partName,'galho',1,true))
+     if dist<bestDist and height<15 and not isFoliage then
       best,bestKind,bestPart=resource,kind,part
       bestDist=dist
      end
@@ -883,6 +892,71 @@ do
   farmStopMovement()
   return farmValid(token) and resource.Parent~=nil and
     farmSurfaceDistance(targetPart,r.Position)<=5.1
+ end
+ local function farmHasTool()
+  for kind,key in pairs(farmEnabled)do
+   if C[key] and not farmGoalReached(kind) and farmToolFor(kind) then
+    return true
+   end
+  end
+  return false
+ end
+ -- Exploracao natural a pe, sem teleporte e limitada perto do ponto de inicio.
+ -- Evita ficar parado quando todos os nos carregados ja foram visitados.
+ local function farmRoam(token)
+  local ch,h,r=char()
+  if not ch or not h or not r or not farmValid(token) then return false end
+  if not farmHome then farmHome=r.Position end
+  local remaining=C.autoFarmExploreRadius-(Vector3.new(
+    r.Position.X-farmHome.X,0,r.Position.Z-farmHome.Z)).Magnitude
+  if remaining<22 then
+   farmState('LIMITE DA AREA DE EXPLORACAO')
+   return false
+  end
+  for try=1,8 do
+   if not farmValid(token) then return false end
+   farmRoamTurn=farmRoamTurn+1
+   local angle=(farmRoamTurn*2.399963229728653)
+   local dir=Vector3.new(math.cos(angle),0,math.sin(angle))
+   local advance=math.min(48,remaining-5)
+   local probe=r.Position+dir*advance
+   local params=RaycastParams.new()
+   params.FilterType=Enum.RaycastFilterType.Exclude
+   params.FilterDescendantsInstances={ch}
+   params.IgnoreWater=true
+   local hit=workspace:Raycast(probe+Vector3.new(0,45,0),Vector3.new(0,-95,0),params)
+   if hit and hit.Normal.Y>.67 and math.abs(hit.Position.Y-r.Position.Y)<9 then
+    local goal=hit.Position+Vector3.new(0,2.6,0)
+    local path=Pathfinding:CreatePath({AgentRadius=2,AgentHeight=5,
+      AgentCanJump=true,AgentCanClimb=false,WaypointSpacing=5})
+    local ok=pcall(function()path:ComputeAsync(r.Position,goal)end)
+    if ok and path.Status==Enum.PathStatus.Success then
+     farmState('EXPLORANDO A PE | BUSCANDO NOVOS NOS')
+     local elapsed=os.clock()
+     for _,wp in ipairs(path:GetWaypoints())do
+      if not farmValid(token) or h.Health<=0 then
+       farmStopMovement();return false
+      end
+      h:MoveTo(wp.Position)
+      if wp.Action==Enum.PathWaypointAction.Jump then h.Jump=true end
+      local waypointStarted=os.clock()
+      while farmValid(token) and h.Health>0 and
+        (r.Position-wp.Position).Magnitude>3 do
+       if os.clock()-waypointStarted>3.8 or os.clock()-elapsed>10 then
+        farmStopMovement()
+        return true
+       end
+       task.wait(.16)
+      end
+      if os.clock()-elapsed>10 then break end
+     end
+     farmStopMovement()
+     return true
+    end
+   end
+  end
+  farmState('SEM CAMINHO PARA EXPLORAR')
+  return false
  end
  local function farmWeakspot(resource,position)
   local best,bestDist=nil,9
@@ -1039,10 +1113,17 @@ do
       local target,kind,part=farmChoose(r)
       if not target then
        farmNoTargetCount=farmNoTargetCount+1
-       farmState('SEM ALVO DISPONIVEL NO RAIO | '..math.floor(C.autoFarmRange)..' STUDS')
-       -- O indice possui somente objetos carregados pelo cliente.
-       -- Varreduras repetidas de workspace causariam stutter.
-       task.wait(math.min(5,1.5+farmNoTargetCount*.3))
+       if not farmHasTool() then
+        farmState('SEM MACHADO/PICARETA COMPATIVEL')
+        task.wait(2.5)
+       elseif C.autoFarmExplore and farmNoTargetCount>=2 then
+        -- Ao explorar, a StreamingEnabled pode carregar novos recursos.
+        farmRoam(token)
+        task.wait(.5)
+       else
+        farmState('SEM ALVO DISPONIVEL NO RAIO | '..math.floor(C.autoFarmRange)..' STUDS')
+        task.wait(1.3)
+       end
       else
        farmNoTargetCount=0
        farmTarget=target;farmTargetPart=part
@@ -1108,6 +1189,10 @@ do
   if h and h.PlatformStand then h.PlatformStand=false end
   updateFlyButtons()
   for _,f in ipairs(uiControls)do pcall(f)end
+  farmNoTargetCount=0
+  farmHome=nil
+  farmRoamTurn=0
+  farmLastError=nil
   farmResetMetrics()
   -- Sem disputa com a mira de combate durante a coleta automatica.
   C.legit=false;C.rage=false
@@ -1700,6 +1785,8 @@ render=function(tab)
   check('Coletar pedra','autoFarmStone')
   check('Trocar machado / picareta automaticamente','autoFarmSwitchTools')
   check('Mira de recursos durante Auto Farm','autoFarmAim')
+  check('Explorar a pe quando sem alvos','autoFarmExplore')
+  slider('Area de exploracao a pe','autoFarmExploreRadius',60,400,20)
   choice('Modo de limite','autoFarmGoalMode',{'Ilimitado','Itens','Alvos'})
   section('META DE ITENS (so com inventario legivel)')
   slider('Meta madeira (itens)','autoFarmGoalWood',100,10000,100)
