@@ -1918,3 +1918,421 @@ task.defer(function()
   end)
  end
 end)
+
+
+-- NERO V1.4 | FULLBRIGHT ESTAVEL + ARCO PREDITIVO
+-- Modulos de inicializacao protegida, apos a abertura do painel principal.
+task.defer(function()
+ local ok,problem=pcall(function()
+  -- O modo FullBright e local, reversivel e reaplicado no FIM do quadro.
+  local brightOriginal=nil
+  local brightEffects={}
+  local brightTick=0
+  local brightStrong=false
+  local brightRunning=true
+  local lightFields={'Brightness','ClockTime','GlobalShadows',
+   'Ambient','OutdoorAmbient','ExposureCompensation',
+   'FogStart','FogEnd'}
+  local white=Color3.new(1,1,1)
+  local function brightSet(obj,property,value)
+   pcall(function()
+    if obj[property]~=value then obj[property]=value end
+   end)
+  end
+  local function brightSnapshot()
+   if brightOriginal then return end
+   brightOriginal={}
+   for _,field in ipairs(lightFields)do
+    local okGet,value=pcall(function()return Lighting[field]end)
+    if okGet then brightOriginal[field]=value end
+   end
+  end
+  local function brightProcessEffect(effect)
+   if not effect or not effect.Parent then return end
+   if effect:IsA('ColorCorrectionEffect') or
+      effect:IsA('DepthOfFieldEffect') or
+      effect:IsA('BlurEffect') then
+    if brightEffects[effect]==nil then
+     brightEffects[effect]={kind='enabled',enabled=effect.Enabled}
+    end
+    brightSet(effect,'Enabled',false)
+   elseif effect:IsA('Atmosphere')then
+    if brightEffects[effect]==nil then
+     brightEffects[effect]={kind='atmosphere',
+      density=effect.Density,haze=effect.Haze}
+    end
+    brightSet(effect,'Density',0)
+    brightSet(effect,'Haze',0)
+   end
+  end
+  local function brightRestore()
+   if brightOriginal then
+    for field,value in pairs(brightOriginal)do brightSet(Lighting,field,value)end
+   end
+   brightOriginal=nil
+   for object,original in pairs(brightEffects)do
+    if object and object.Parent then
+     if original.kind=='enabled' then
+      brightSet(object,'Enabled',original.enabled)
+     elseif original.kind=='atmosphere' then
+      brightSet(object,'Density',original.density)
+      brightSet(object,'Haze',original.haze)
+     end
+    end
+    brightEffects[object]=nil
+   end
+   brightStrong=false
+  end
+  local function brightApply(dt)
+   if not brightRunning or dead then return end
+   if not C.fullbright then
+    if brightStrong then brightRestore()end
+    return
+   end
+   brightSnapshot()
+   brightStrong=true
+   local level=math.clamp(tonumber(C.fullbrightLevel) or 2,1,3)
+   brightSet(Lighting,'Brightness',4+level*1.5)
+   brightSet(Lighting,'ClockTime',14)
+   brightSet(Lighting,'GlobalShadows',false)
+   brightSet(Lighting,'Ambient',white)
+   brightSet(Lighting,'OutdoorAmbient',white)
+   brightSet(Lighting,'ExposureCompensation',.55+level*.32)
+   brightSet(Lighting,'FogStart',0)
+   brightSet(Lighting,'FogEnd',100000)
+   brightTick=brightTick+dt
+   if brightTick>=.28 then
+    brightTick=0
+    for _,child in ipairs(Lighting:GetChildren())do
+     brightProcessEffect(child)
+    end
+    local current=workspace.CurrentCamera
+    if current then
+     for _,child in ipairs(current:GetChildren())do
+      brightProcessEffect(child)
+     end
+    end
+   end
+  end
+  RS:BindToRenderStep('NeroV14StableBright',
+   Enum.RenderPriority.Last.Value-1,brightApply)
+
+  -- Arma atual -> perfil balistico (estimativas, NAO dados oficiais DEGRADE).
+  local bowTool=nil
+  local bowKind=nil
+  local bowName=nil
+  local bowClock=0
+  local bowTarget=nil
+  local bowTargetClock=0
+  local bowHeld=false
+  local bowStatus='SEM ARCO'
+  local bowFlight=0
+  local bowError=nil
+  local bowClosed=false
+  local bowLastWarn=0
+  local connectionsBow={}
+  local bowWeapons={'bow','recurve','longbow','arco','compound'}
+  local function bowClassify(raw)
+   if type(raw)~='string' then return nil end
+   local n=raw:lower()
+   if n:find('crossbow',1,true) or n:find('besta',1,true) or
+      n:find('bowling',1,true) then return nil end
+   if n:find('compound',1,true) or n:find('composto',1,true)then
+    return 'Composto'
+   end
+   if n:find('bow',1,true) or n:find('arco',1,true) or
+      n:find('recurve',1,true) then return 'Comum' end
+   return nil
+  end
+  local function bowDetect()
+   local ch=me.Character
+   local weapon=nil
+   local name=nil
+   local kind=nil
+   if ch then
+    for _,node in ipairs(ch:GetChildren())do
+     if node:IsA('Tool') then
+      weapon=node
+      name=node.Name
+      kind=bowClassify(name)
+      if not kind then
+       for _,attr in ipairs({'WeaponType','ItemType','ToolType'})do
+        kind=bowClassify(node:GetAttribute(attr))
+        if kind then break end
+       end
+      end
+      break
+     end
+    end
+   end
+   if not kind then
+    local camera=workspace.CurrentCamera
+    if camera then
+     -- Alguns jogos colocam o arco como ViewModel na camera, nao como Tool.
+     for _,node in ipairs(camera:GetChildren())do
+      if node:IsA('Model') then
+       kind=bowClassify(node.Name)
+       if kind then name=node.Name;break end
+       local count=0
+       for _,desc in ipairs(node:GetDescendants())do
+        if desc:IsA('Model') or desc:IsA('Tool') then
+         kind=bowClassify(desc.Name)
+         if kind then name=desc.Name;break end
+        end
+        count=count+1
+        if count>=250 then break end
+       end
+       if kind then break end
+      end
+     end
+    end
+   end
+   if not C.bowAutoDetect then
+    -- Modo manual requer pelo menos um objeto armado/equipado.
+    if weapon then
+     kind=C.bowManualCompound and 'Composto' or 'Comum'
+     name=weapon.Name
+    end
+   end
+   return kind,name,weapon
+  end
+  local function bowConnected(signal,fn)
+   local c=signal:Connect(fn)
+   connectionsBow[#connectionsBow+1]=c
+   return c
+  end
+  local bowHud=text(gui,'',12,Color3.fromRGB(138,225,255),true)
+  bowHud.Name='NeroBowHud'
+  bowHud.Size=UDim2.fromOffset(275,25)
+  bowHud.Position=UDim2.new(.5,-137,0,44)
+  bowHud.TextXAlignment=Enum.TextXAlignment.Center
+  bowHud.Visible=false
+  local bowHold=button(gui,'MIRAR ARCO',function()end)
+  bowHold.Size=UDim2.fromOffset(115,42)
+  bowHold.Position=UDim2.new(1,-126,1,-126)
+  bowHold.Visible=false
+  bowHold.BackgroundColor3=Color3.fromRGB(21,90,130)
+  bowHold.ZIndex=22
+  bowConnected(bowHold.InputBegan,function(input)
+   if input.UserInputType==Enum.UserInputType.Touch or
+      input.UserInputType==Enum.UserInputType.MouseButton1 then
+    bowHeld=true
+   end
+  end)
+  bowConnected(bowHold.InputEnded,function(input)
+   if input.UserInputType==Enum.UserInputType.Touch or
+      input.UserInputType==Enum.UserInputType.MouseButton1 then
+    bowHeld=false
+   end
+  end)
+  bowConnected(UIS.InputEnded,function(input)
+   if input.UserInputType==Enum.UserInputType.Touch or
+      input.UserInputType==Enum.UserInputType.MouseButton1 then
+    bowHeld=false
+   end
+  end)
+  local function bowGetSpeed(kind)
+   return math.clamp(tonumber(kind=='Composto' and
+     C.compoundBowSpeed or C.bowSpeed) or 220,40,600)
+  end
+  local function bowFindTarget()
+   local camera=workspace.CurrentCamera
+   local ch=me.Character
+   local rootPart=ch and ch:FindFirstChild('HumanoidRootPart')
+   if not camera or not rootPart then return nil end
+   local viewport=camera.ViewportSize*.5
+   local best,score=nil,math.huge
+   for _,plr in ipairs(P:GetPlayers())do
+    if plr~=me and
+       (not C.bowTeamCheck or not me.Team or plr.Team~=me.Team) then
+     local character=plr.Character
+     local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+     local part=character and (character:FindFirstChild('UpperTorso') or
+       character:FindFirstChild('Torso') or
+       character:FindFirstChild('HumanoidRootPart') or
+       character:FindFirstChild('Head'))
+     if part and humanoid and humanoid.Health>0 and
+       (part.Position-rootPart.Position).Magnitude<=C.bowRange then
+      local pos,on=camera:WorldToViewportPoint(part.Position)
+      if on and pos.Z>0 then
+       local dist=(Vector2.new(pos.X,pos.Y)-viewport).Magnitude
+       if dist<=C.bowFov and dist<score and
+         (not C.bowWallCheck or visible(part,character)) then
+        best=part;score=dist
+       end
+      end
+     end
+    end
+   end
+   return best
+  end
+  local function bowTargetValid(part)
+   if not part or not part.Parent then return false end
+   local character=part:FindFirstAncestorOfClass('Model')
+   local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+   local plr=character and P:GetPlayerFromCharacter(character)
+   if not plr or plr==me or not humanoid or humanoid.Health<=0 then
+    return false
+   end
+   if C.bowTeamCheck and me.Team and plr.Team==me.Team then
+    return false
+   end
+   local rootPart=me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+   if not rootPart or (rootPart.Position-part.Position).Magnitude>C.bowRange then
+    return false
+   end
+   if C.bowWallCheck and not visible(part,character) then return false end
+   local camera=workspace.CurrentCamera
+   if not camera then return false end
+   local pos,on=camera:WorldToViewportPoint(part.Position)
+   if not on or pos.Z<=0 then return false end
+   return (Vector2.new(pos.X,pos.Y)-camera.ViewportSize*.5).Magnitude<=C.bowFov*1.3
+  end
+  local function bowSolution(origin,part,speed)
+   local g=math.max(0,workspace.Gravity*
+     math.clamp(tonumber(C.bowGravityScale) or .65,0,2.5))
+   local lead=math.clamp(tonumber(C.bowLeadScale) or 1,0,2)
+   local velocity=part.AssemblyLinearVelocity
+   local time=math.clamp((part.Position-origin).Magnitude/speed,0,3)
+   local aimDirection=nil
+   for iteration=1,5 do
+    local future=part.Position+velocity*time*lead
+    local delta=future-origin
+    local flat=Vector3.new(delta.X,0,delta.Z)
+    local horiz=flat.Magnitude
+    local newTime,dir
+    if g<.01 then
+     dir=delta.Magnitude>.1 and delta.Unit or Vector3.new(0,0,-1)
+     newTime=delta.Magnitude/speed
+    elseif horiz>.1 then
+     local v2=speed*speed
+     local discriminant=v2*v2-g*(g*horiz*horiz+2*delta.Y*v2)
+     if discriminant<0 then return nil,nil,'ALVO FORA DO ARCO BALISTICO' end
+     local angle=math.atan((v2-math.sqrt(discriminant))/(g*horiz))
+     local cs=math.cos(angle)
+     dir=flat.Unit*cs+Vector3.new(0,math.sin(angle),0)
+     newTime=horiz/(speed*math.max(.1,cs))
+    else
+     dir=delta.Magnitude>.1 and delta.Unit or Vector3.new(0,1,0)
+     newTime=delta.Magnitude/speed
+    end
+    aimDirection=dir.Unit
+    time=math.clamp(newTime,0,3)
+   end
+   return origin+aimDirection*1500,time,nil
+  end
+  _G.NeroBowAimHook=function(dt)
+   if dead or bowClosed or not C.bowEnabled or dg.freecam then
+    bowHud.Visible=false;bowHold.Visible=false
+    return false
+   end
+   bowClock=bowClock+dt
+   if bowClock>=.2 then
+    bowClock=0
+    local kind,name,tool=bowDetect()
+    if kind~=bowKind or tool~=bowTool then
+     bowTarget=nil;bowTargetClock=1
+    end
+    bowKind=kind;bowName=name;bowTool=tool
+   end
+   local kind=bowKind
+   if not kind then
+    bowHud.Visible=false;bowHold.Visible=false
+    bowStatus='SEM ARCO EQUIPADO'
+    return false
+   end
+   local speed=bowGetSpeed(kind)
+   bowHud.Visible=C.bowHud
+   bowHold.Visible=not C.bowAlwaysAim
+   bowHud.Text=string.format('ARCO %s | %.0f STUDS/S | T=%.2fs',
+     kind:upper(),speed,bowFlight)
+   local activate=C.bowAlwaysAim or bowHeld or
+     UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+   if not activate then
+    bowStatus='ARCO DETECTADO | SEGURE MIRAR'
+    return true
+   end
+   bowTargetClock=bowTargetClock+dt
+   if bowTargetClock>=.14 or not bowTargetValid(bowTarget) then
+    bowTargetClock=0
+    bowTarget=bowFindTarget()
+   end
+   if not bowTarget then bowStatus='ARCO DETECTADO | SEM ALVO' return true end
+   local camera=workspace.CurrentCamera
+   if not camera then return true end
+   local position,t,err=bowSolution(camera.CFrame.Position,bowTarget,speed)
+   if not position then
+    bowStatus=err or 'TRAJETORIA INVALIDA'
+    bowFlight=0
+    return true
+   end
+   bowFlight=t or 0
+   bowStatus=kind..' | COMPENSACAO ATIVA | T='..
+     string.format('%.2f',bowFlight)
+   if (position-camera.CFrame.Position).Magnitude>.1 then
+    local desired=CFrame.lookAt(camera.CFrame.Position,position)
+    local smooth=math.clamp(tonumber(C.bowSmooth) or 14,2,40)
+    camera.CFrame=camera.CFrame:Lerp(desired,
+      1-math.exp(-math.min(dt,.05)*smooth))
+   end
+   return true
+  end
+  _G.NeroBowBuildUI=function()
+   section('ARCO E FLECHA | MIRA BALISTICA')
+   check('Ativar aimbot para arco','bowEnabled')
+   check('Identificar arco automaticamente','bowAutoDetect')
+   check('Se manual: arco composto','bowManualCompound')
+   check('Mirar automaticamente ao equipar','bowAlwaysAim')
+   check('Ver HUD de arco','bowHud')
+   check('Verificar paredes','bowWallCheck')
+   check('Ignorar jogadores do time','bowTeamCheck')
+   slider('Velocidade arco comum (estim.)','bowSpeed',80,600,10)
+   slider('Velocidade arco composto (estim.)','compoundBowSpeed',80,600,10)
+   slider('Multiplicador de gravidade','bowGravityScale',0,2.5,.05)
+   slider('Antecipacao do movimento','bowLeadScale',0,2,.1)
+   slider('Suavidade da mira','bowSmooth',2,40,1)
+   slider('FOV alvo do arco','bowFov',40,550,10)
+   slider('Alcance do arco','bowRange',50,1000,25)
+   local row=addRow('Status Arco',62)
+   local label=text(row,'',11,C.color,true)
+   label.Position=UDim2.fromOffset(10,5)
+   label.Size=UDim2.new(1,-20,1,-10)
+   label.TextWrapped=true
+   local elapsed=0
+   local evt
+   evt=RS.Heartbeat:Connect(function(dt)
+    if dead or not row.Parent then evt:Disconnect();return end
+    elapsed=elapsed+dt
+    if elapsed<.3 then return end
+    elapsed=0
+    label.Text='ARMA: '..(bowName or 'SEM ARCO')..
+     '\nSTATUS: '..bowStatus
+   end)
+   local info=addRow('Info balistica',64)
+   local lbl=text(info,
+    'Valores de velocidade e queda sao estimativas; ajuste\n'..
+    'em jogo. Nao altera flechas, dano ou tiros no servidor.',11,
+    Color3.fromRGB(177,194,220))
+   lbl.Position=UDim2.fromOffset(10,5)
+   lbl.Size=UDim2.new(1,-20,1,-10)
+   lbl.TextWrapped=true
+  end
+  local previousUnload=_G.NeroV1Unload
+  _G.NeroV1Unload=function()
+   bowClosed=true
+   brightRunning=false
+   pcall(function()RS:UnbindFromRenderStep('NeroV14StableBright')end)
+   pcall(brightRestore)
+   for _,connection in ipairs(connectionsBow)do
+    pcall(function()connection:Disconnect()end)
+   end
+   pcall(function()bowHud:Destroy();bowHold:Destroy()end)
+   _G.NeroBowAimHook=nil
+   _G.NeroBowBuildUI=nil
+   if previousUnload then previousUnload()end
+  end
+ end)
+ if not ok then
+  warn('NERO ARCO/FULLBRIGHT: '..tostring(problem))
+ end
+end)
