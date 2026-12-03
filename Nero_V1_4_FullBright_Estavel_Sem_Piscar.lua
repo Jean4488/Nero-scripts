@@ -2069,7 +2069,7 @@ task.defer(function()
        (localLight and me.Character and
          (brightRoot~=me.Character:FindFirstChild('HumanoidRootPart') or
           (brightPoint and brightPoint.Parent~=brightRoot) or
-          not brightPoint))))) then
+          not brightPoint)))) then
     lastBrightFlag=on
     lastLevelValue=level
     lastLocalValue=localLight
