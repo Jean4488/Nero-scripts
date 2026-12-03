@@ -2592,7 +2592,8 @@ task.defer(function()
    end
   end)
   local function updateMouseControl()
-   local isUsingMouse=UIS.MouseEnabled and not UIS.TouchEnabled
+   -- Permite teclado/mouse externo em Android (TouchEnabled pode ser true).
+   local isUsingMouse=UIS.MouseEnabled
    local menuOpen=root.Visible or UIS:GetFocusedTextBox()~=nil
    local needsLock=enabled and isUsingMouse and not menuOpen
    if needsLock then
@@ -2722,7 +2723,10 @@ task.defer(function()
 
   _G.NeroTPSBuildUI=function()
    section('CAMERA | TERCEIRA PESSOA - TECLADO/MOUSE')
-   action('V: ALTERNAR 1P / 3P  |  RIGHT SHIFT: MENU',function()end)
+   action('V: ALTERNAR 1P / 3P  |  RIGHT SHIFT: MENU',function()
+    setEnabled(not C.thirdPerson)
+    if C.thirdPerson then root.Visible=false end
+   end)
    check('Ativar terceira pessoa','thirdPerson')
    check('Mira fixa no centro','thirdCrosshair')
    check('Evitar paredes e objetos','thirdCollision')
