@@ -2722,11 +2722,11 @@ task.defer(function()
    local bowDirection=_G.NeroBowAimDirection
    if typeof(bowDirection)=='Vector3' and bowDirection.Magnitude>.5 then
     fromDirection(bowDirection)
-   elseif C.rage or C.legit then
-    local active=C.mobileAim or C.aimMode=='Sempre ativo' or
-       (C.aimMode=='Segurar' and UIS:IsMouseButtonPressed(
-         Enum.UserInputType.MouseButton2))
-    if active then fromDirection(camera.CFrame.LookVector)end
+   elseif (C.rage or C.legit) and
+       ((aimCache and aimCache.Parent) or
+        (neroCapsTarget and neroCapsTarget.Parent)) then
+    -- Impede realimentar o yaw com paralaxe quando nao ha alvo.
+    fromDirection(camera.CFrame.LookVector)
    end
    if camera.CameraType~=Enum.CameraType.Scriptable then
     pcall(function()camera.CameraType=Enum.CameraType.Scriptable end)
@@ -2956,22 +2956,49 @@ task.defer(function()
   local function has(haystack,needle)
    return haystack and haystack:find(needle,1,true)~=nil
   end
+  -- Classificacao ampliada; nomes abaixo sao HIPOTESES ate obter
+  -- a lista real de instancias replicadas pelo DEGRADE.
+  local CollectionService=game:GetService('CollectionService')
+  local oreFolders={'ores','ore','resources','resource','mining',
+   'minerals','mineral','resourcenodes','nodes','rockspawns'}
+  local boxFolders={'containers','container','storage','loot',
+   'deployables','structures','bases','building','interactables'}
+  local function inFolder(obj,words)
+   local parent=obj.Parent
+   for d=1,5 do
+    if not parent or parent==workspace then break end
+    local n=normalize(parent.Name)
+    for _,w in ipairs(words)do
+     if n==w or n==w..'folder' or n==w..'spawns' then
+      return true
+     end
+    end
+    parent=parent.Parent
+   end
+   return false
+  end
   local function ore(name,bare)
    if not name then return nil end
    if has(name,'metalore') or has(name,'ironore') or
       has(name,'oreiron') or has(name,'ironrock') or
-      has(name,'metalnode') or has(name,'ironnode') then return 'iron' end
+      has(name,'metalnode') or has(name,'ironnode') or
+      has(name,'metalrock') or has(name,'metalresource') or
+      has(name,'oremetal') or has(name,'resourceiron') then return 'iron' end
    if has(name,'sulfurore') or has(name,'sulphurore') or
       has(name,'sulfurrock') or has(name,'sulphurrock') or
       has(name,'sulfurnode') or has(name,'sulphurnode') or
-      has(name,'oresulfur') or has(name,'enxofre') then return 'sulfur' end
+      has(name,'oresulfur') or has(name,'sulfurresource') or
+      has(name,'enxofre') then return 'sulfur' end
    if has(name,'stonerock') or has(name,'stoneore') or
       has(name,'orestone') or has(name,'stonenode') or
-      has(name,'rocknode') or has(name,'miningrock') then return 'stone' end
-   -- "Stone" e "Rock" isolados sao frequentes como decoracao; so
-   -- aceitar quando identificados expressamente por atributo de recurso.
+      has(name,'rocknode') or has(name,'miningrock') or
+      has(name,'stoneresource') or has(name,'resourcestone') then
+    return 'stone'
+   end
+   -- Stone, Rock, Metal, Iron isolados so quando tag/atributo
+   -- ou caminho de pasta indicar recurso; caso contrario e decoracao.
    if bare then
-    if name=='iron' or name=='metal' then return 'iron' end
+    if name=='metal' or name=='iron' then return 'iron' end
     if name=='sulfur' or name=='sulphur' then return 'sulfur' end
     if name=='stone' or name=='rock' then return 'stone' end
    end
@@ -2979,39 +3006,77 @@ task.defer(function()
   end
   local function cabinet(name)
    return has(name,'toolcupboard') or has(name,'cupboard') or
-     has(name,'cabinet') or has(name,'gabinete') or
-     has(name,'armario') or has(name,'armoire')
+    has(name,'cabinet') or has(name,'gabinete') or
+    has(name,'armario') or has(name,'armoire') or
+    has(name,'buildingprivilege') or
+    name=='tc' or name=='toolstorage'
   end
   local function box(name)
    return has(name,'woodenbox') or has(name,'woodbox') or
     has(name,'woodencrate') or has(name,'woodcrate') or
     has(name,'storagebox') or has(name,'lootcrate') or
-    has(name,'lootbox') or name=='smallcrate' or
-    name=='largecrate' or name=='smallbox' or name=='largebox'
+    has(name,'lootbox') or has(name,'woodstorage') or
+    has(name,'boxwoodenlarge') or has(name,'woodboxdeployed') or
+    has(name,'storagecontainer') or has(name,'chest') or
+    name=='smallcrate' or name=='largecrate' or
+    name=='smallbox' or name=='largebox' or
+    name=='crate' or name=='storagecrate'
   end
   local function classify(obj)
    if not obj or not (obj:IsA('Model') or obj:IsA('BasePart')) then
     return nil,nil
    end
-   local n=normalize(obj.Name)
-   local kind=ore(n,false)
-   if kind then return 'ore',kind end
-   if cabinet(n) then return 'cabinets',nil end
-   if box(n) then return 'boxes',nil end
-   -- Atributos podem indicar nomes de malha genericos como "Part".
-   -- Evita 7 GetAttribute por objeto decorativo que nada tem a ver.
-   if not (obj:IsA('Model') or n=='part' or n=='meshpart' or
-      has(n,'node') or has(n,'ore') or has(n,'resource') or
-      has(n,'rock') or has(n,'storage')) then return nil,nil end
-   for _,attr in ipairs({'ResourceType','OreType','MaterialType',
-      'Resource','NodeType','GatherType','ObjectType'})do
-    local value=obj:GetAttribute(attr)
-    if type(value)=='string' and #value<70 then
-     local tag=normalize(value)
-     kind=ore(tag,true)
-     if kind then return 'ore',kind end
-     if cabinet(tag) then return 'cabinets',nil end
-     if box(tag) then return 'boxes',nil end
+   local name=normalize(obj.Name)
+   local resource=ore(name,false)
+   if resource then return 'ore',resource end
+   if cabinet(name) then return 'cabinets',nil end
+   if box(name) then return 'boxes',nil end
+   if (name=='iron' or name=='metal' or name=='sulfur' or
+       name=='sulphur' or name=='stone' or name=='rock') and
+       inFolder(obj,oreFolders) then
+    resource=ore(name,true)
+    if resource then return 'ore',resource end
+   end
+   if (name=='box' or name=='storage' or name=='container' or
+       name=='loot' or name=='wood') and inFolder(obj,boxFolders)then
+    return 'boxes',nil
+   end
+   if obj:IsA('Model') or name=='part' or name=='meshpart' or
+       has(name,'node') or has(name,'ore') or
+       has(name,'resource') or has(name,'rock') or
+       has(name,'storage') or has(name,'mine') then
+    for _,attr in ipairs({'ResourceType','OreType','MaterialType',
+      'Resource','NodeType','GatherType','ObjectType','ItemType',
+      'Prefab','PrefabName','DisplayName','InteractType','Type'})do
+     local value=obj:GetAttribute(attr)
+     if type(value)=='string' and #value<96 then
+      local token=normalize(value)
+      resource=ore(token,true)
+      if resource then return 'ore',resource end
+      if cabinet(token) then return 'cabinets',nil end
+      if box(token) then return 'boxes',nil end
+     end
+    end
+    for _,tag in ipairs(CollectionService:GetTags(obj))do
+     local token=normalize(tag)
+     resource=ore(token,false)
+     if resource then return 'ore',resource end
+     if cabinet(token) then return 'cabinets',nil end
+     if box(token) then return 'boxes',nil end
+     if inFolder(obj,oreFolders) then
+      resource=ore(token,true)
+      if resource then return 'ore',resource end
+     end
+    end
+    if obj:IsA('Model') then
+     local prompt=obj:FindFirstChildWhichIsA('ProximityPrompt')
+     if prompt then
+      local token=normalize(prompt.ObjectText)
+      resource=ore(token,true)
+      if resource then return 'ore',resource end
+      if cabinet(token) then return 'cabinets',nil end
+      if box(token) then return 'boxes',nil end
+     end
     end
    end
    return nil,nil
@@ -3271,6 +3336,10 @@ task.defer(function()
   end
   _G.NeroDegradeESPForceScan=forceScan
   _G.NeroDegradeESPRepairActive=true
+  if game.PlaceId==129437813830973 then
+   dg.boxes=true;dg.cabinets=true
+   C.oreMarkers=true;C.oreIron=true;C.oreSulfur=true;C.oreStone=true
+  end
   -- Se uma variante antiga deixou highlights no Workspace, limpe apenas
   -- as instancias com o prefixo especifico da Nero, nao objetos do jogo.
   for _,node in ipairs(workspace:GetChildren())do
