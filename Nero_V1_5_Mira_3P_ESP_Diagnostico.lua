@@ -3158,7 +3158,7 @@ task.defer(function()
    bill.Size=UDim2.fromOffset(175,26)
    bill.StudsOffsetWorldSpace=Vector3.new(0,2.75,0)
    bill.LightInfluence=0
-   bill.Parent=gui
+   bill.Parent=me:WaitForChild('PlayerGui')
    local t=Instance.new('TextLabel')
    t.Size=UDim2.fromScale(1,1)
    t.BackgroundTransparency=.25
