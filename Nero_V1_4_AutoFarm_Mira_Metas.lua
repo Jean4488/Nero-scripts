@@ -612,10 +612,9 @@ do
    for name,value in pairs(instance:GetAttributes())do put(name,value)end
   end
   attributes(me)
-  local roots={me:FindFirstChild('Inventory'),me:FindFirstChild('Resources'),
-   me:FindFirstChild('Data'),me:FindFirstChild('PlayerData'),
-   me:FindFirstChild('Stats'),me:FindFirstChild('leaderstats')}
-  for _,root in ipairs(roots)do
+  -- Nao montar uma lista com nil: ipairs pararia no primeiro slot vazio.
+  for _,rootName in ipairs({'Inventory','Resources','Data','PlayerData','Stats','leaderstats'})do
+   local root=me:FindFirstChild(rootName)
    if root then
     attributes(root)
     for i,item in ipairs(root:GetDescendants())do
