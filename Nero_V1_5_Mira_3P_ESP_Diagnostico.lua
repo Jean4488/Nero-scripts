@@ -1114,6 +1114,19 @@ render=function(tab)
     _G.NeroDegradeESPForceScan()
    else notify('ESP REPARO INICIALIZANDO')end
   end)
+  action('DIAGNOSTICAR NOMES REAIS (COPIAR)',function()
+   if not _G.NeroDegradeESPDiagnose then
+    notify('DIAGNOSTICO AINDA NAO CARREGOU')
+    return
+   end
+   local ok,err=pcall(_G.NeroDegradeESPDiagnose)
+   if ok then
+    notify('NOMES NO CONSOLE; COPIADOS SE POSSIVEL')
+   else
+    warn('NERO ESP DIAGNOSTICO: '..tostring(err))
+    notify('ERRO NA BUSCA DE NOMES')
+   end
+  end)
   local repairStatusRow=addRow('ESP Status',73)
   local repairStatusText=text(repairStatusRow,'AGUARDANDO INDEXACAO DE OBJETOS...',11,C.color,true)
   repairStatusText.Position=UDim2.fromOffset(10,5)
@@ -3375,12 +3388,106 @@ task.defer(function()
   beginIndex()
   pcall(localProbe)
   refresh()
+
+  -- Scanner de nomes reais de instancias replicadas para ESTE cliente.
+  -- Copia o relatorio quando o executor expuser setclipboard.
+  local function diagnoseNames()
+   local character=me.Character
+   local rootPart=character and character:FindFirstChild('HumanoidRootPart')
+   local lines={'NERO V1.5 - DIAGNOSTICO DE OBJETOS DO DEGRADE',
+    'PlaceId: '..tostring(game.PlaceId),
+    'StreamingEnabled: '..tostring(workspace.StreamingEnabled),
+    'ESP encontrado: caixas '..counts.boxes..
+      ', gabinetes '..counts.cabinets..', minerios '..counts.ore}
+   if rootPart then
+    local params=OverlapParams.new()
+    params.FilterType=Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances={character}
+    params.MaxParts=1800
+    local okScan,parts=pcall(function()
+     return workspace:GetPartBoundsInRadius(rootPart.Position,230,params)
+    end)
+    if okScan then
+     lines[#lines+1]='Parts proximas pesquisadas: '..tostring(#parts)
+     local freq={}
+     local notable={}
+     local seen={}
+     for _,part in ipairs(parts)do
+      local node=part
+      for depth=1,4 do
+       if not node or node==workspace then break end
+       if node:IsA('Model') or
+          (node:IsA('BasePart') and depth==1) then
+        if not seen[node] then
+         seen[node]=true
+         local name=node.Name
+         local norm=normalize(name)
+         if node:IsA('Model') then
+          freq[name]=(freq[name] or 0)+1
+         end
+         local kind,subtype=classify(node)
+         if #notable<35 and
+            (kind or has(norm,'ore') or has(norm,'mine') or
+            has(norm,'resource') or has(norm,'metal') or
+            has(norm,'iron') or has(norm,'sulfur') or
+            has(norm,'stone') or has(norm,'rock') or
+            has(norm,'box') or has(norm,'loot') or
+            has(norm,'crate') or has(norm,'chest') or
+            has(norm,'cabinet') or has(norm,'cupboard') or
+            has(norm,'storage')) then
+          notable[#notable+1]=(kind and
+           ('['..kind..'/'..tostring(subtype or '-')..'] ') or
+           '[DESCONHECIDO] ')..node:GetFullName()
+         end
+        end
+       end
+       node=node.Parent
+      end
+     end
+     lines[#lines+1]='--- OBJETOS QUE PODEM SER RECURSOS/CAIXAS ---'
+     if #notable==0 then
+      lines[#lines+1]='Nenhum nome obvio; verificar modelos mais comuns.'
+     else
+      for _,record in ipairs(notable)do
+       lines[#lines+1]=record
+      end
+     end
+     local top={}
+     for name,num in pairs(freq)do
+      top[#top+1]={name=name,num=num}
+     end
+     table.sort(top,function(a,b)
+      if a.num==b.num then return a.name<b.name end
+      return a.num>b.num
+     end)
+     lines[#lines+1]='--- MODELOS PROXIMOS (POR QUANTIDADE) ---'
+     for j=1,math.min(#top,24)do
+      lines[#lines+1]=top[j].name..' x'..top[j].num
+     end
+    else
+     lines[#lines+1]='ERRO: busca em raio indisponivel'
+    end
+   else
+    lines[#lines+1]='Personagem ainda nao carregou'
+   end
+   local report=table.concat(lines,'\n')
+   _G.NeroDegradeESPDiagnostics=report
+   print(report)
+   if type(setclipboard)=='function' then
+    pcall(function()setclipboard(report)end)
+   end
+   return report
+  end
+  _G.NeroDegradeESPDiagnose=diagnoseNames
+
   local previousUnload=_G.NeroV1Unload
   _G.NeroV1Unload=function()
    enabled=false
    serial=serial+1
    _G.NeroDegradeESPRepairActive=nil
    _G.NeroDegradeESPForceScan=nil
+   _G.NeroDegradeESPDiagnose=nil
+   _G.NeroDegradeESPDiagnostics=nil
    _G.NeroDegradeESPStatus=nil
    clearAll()
    for _,connection in ipairs(dynamicConnections)do
