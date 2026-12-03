@@ -2190,9 +2190,13 @@ render=function(tab)
   diagLabel.Position=UDim2.fromOffset(9,4)
   diagLabel.Size=UDim2.new(1,-18,1,-8)
   diagLabel.TextWrapped=true
+  local farmStatusClock=0
   local farmStatusConn
-  farmStatusConn=RS.Heartbeat:Connect(function()
+  farmStatusConn=RS.Heartbeat:Connect(function(dt)
    if not farmRow.Parent then farmStatusConn:Disconnect();return end
+   farmStatusClock=farmStatusClock+dt
+   if farmStatusClock<.25 then return end
+   farmStatusClock=0
    farmLabel.Text='FARM: '..neroFarmStatus
    diagLabel.Text='ULTIMA ROTA: '..neroFarmNavDiag
   end)
@@ -2201,9 +2205,13 @@ render=function(tab)
   progressLabel.Position=UDim2.fromOffset(9,4)
   progressLabel.Size=UDim2.new(1,-18,1,-8)
   progressLabel.TextWrapped=true
+  local progressClock=0
   local progressConn
-  progressConn=RS.Heartbeat:Connect(function()
+  progressConn=RS.Heartbeat:Connect(function(dt)
    if not progressRow.Parent then progressConn:Disconnect();return end
+   progressClock=progressClock+dt
+   if progressClock<.4 then return end
+   progressClock=0
    local parts={}
    for _,entry in ipairs({{'wood','Mad'}, {'sulfur','Enx'}, {'iron','Fer'}, {'stone','Ped'}})do
     local k,label=entry[1],entry[2]
