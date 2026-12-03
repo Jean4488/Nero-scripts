@@ -909,16 +909,21 @@ do
   if not farmHome then farmHome=r.Position end
   local remaining=C.autoFarmExploreRadius-(Vector3.new(
     r.Position.X-farmHome.X,0,r.Position.Z-farmHome.Z)).Magnitude
-  if remaining<22 then
-   farmState('LIMITE DA AREA DE EXPLORACAO')
-   return false
-  end
+  -- Ao chegar na borda da area configurada, retorna ao centro caminhando,
+  -- evitando parar a exploracao para sempre no mesmo ponto.
+  local returnHome=remaining<22
   for try=1,8 do
    if not farmValid(token) then return false end
    farmRoamTurn=farmRoamTurn+1
    local angle=(farmRoamTurn*2.399963229728653)
    local dir=Vector3.new(math.cos(angle),0,math.sin(angle))
    local advance=math.min(48,remaining-5)
+   if returnHome then
+    local back=Vector3.new(farmHome.X-r.Position.X,0,farmHome.Z-r.Position.Z)
+    if back.Magnitude<2 then return false end
+    dir=back.Unit
+    advance=math.min(50,back.Magnitude)
+   end
    local probe=r.Position+dir*advance
    local params=RaycastParams.new()
    params.FilterType=Enum.RaycastFilterType.Exclude
