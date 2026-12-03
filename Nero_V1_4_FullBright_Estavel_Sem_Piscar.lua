@@ -1974,7 +1974,8 @@ task.defer(function()
   local brightEffect=nil
   local brightRoot=nil
   local brightPoint=nil
-  local brightLastLevel=nil
+  local brightLastEffectLevel=nil
+  local brightLastLightLevel=nil
   local brightLastNearby=nil
   local brightClock=0
   local brightParams={
@@ -1991,7 +1992,8 @@ task.defer(function()
    if brightEffect then pcall(function()brightEffect:Destroy()end)end
    brightEffect=nil
    removeBrightLight()
-   brightLastLevel=nil
+   brightLastEffectLevel=nil
+   brightLastLightLevel=nil
    brightLastNearby=nil
   end
   local function applyBrightState()
@@ -2010,12 +2012,12 @@ task.defer(function()
     brightEffect.TintColor=Color3.new(1,1,1)
     brightEffect.Saturation=0
     brightEffect.Parent=Lighting
-    brightLastLevel=nil
+    brightLastEffectLevel=nil
    end
-   if brightLastLevel~=lvl then
+   if brightLastEffectLevel~=lvl then
     brightEffect.Brightness=profile.brightness
     brightEffect.Contrast=profile.contrast
-    brightLastLevel=lvl
+    brightLastEffectLevel=lvl
    end
    if not nearby then
     if brightPoint then removeBrightLight()end
@@ -2036,15 +2038,15 @@ task.defer(function()
       brightPoint.Shadows=false
       brightPoint.Parent=rootPart
       brightRoot=rootPart
-      brightLastLevel=nil
+      brightLastLightLevel=nil
      end
-     if brightLastLevel~=lvl or brightLastNearby~=nearby then
+     if brightLastLightLevel~=lvl or brightLastNearby~=nearby then
       brightPoint.Brightness=profile.localBrightness
       brightPoint.Range=profile.range
+      brightLastLightLevel=lvl
      end
     end
    end
-   brightLastLevel=lvl
    brightLastNearby=nearby
   end
   _G.NeroStableBrightSet=applyBrightState
@@ -2064,8 +2066,10 @@ task.defer(function()
    if on~=lastBrightFlag or level~=lastLevelValue or
        localLight~=lastLocalValue or
        (on and (not brightEffect or brightEffect.Parent~=Lighting or
-       (localLight and not brightPoint and me.Character and
-         me.Character:FindFirstChild('HumanoidRootPart')))) then
+       (localLight and me.Character and
+         (brightRoot~=me.Character:FindFirstChild('HumanoidRootPart') or
+          (brightPoint and brightPoint.Parent~=brightRoot) or
+          not brightPoint))))) then
     lastBrightFlag=on
     lastLevelValue=level
     lastLocalValue=localLight
