@@ -28,7 +28,7 @@ C.fullbrightLevel=2
 -- Camera terceirizada e mira fixa: somente renderizacao do cliente.
 C.thirdPerson=false;C.thirdDistance=6.5;C.thirdHeight=1.9
 C.thirdShoulder=1.3;C.thirdSensitivity=1.3;C.thirdSmooth=18
-C.thirdCollision=true;C.thirdCrosshair=true;C.thirdShowBody=true
+C.thirdCollision=true;C.thirdCrosshair=true;C.thirdShowBody=true;C.thirdFov=75
 C.thirdHideViewModel=true;C.thirdADS=false;C.thirdADSDistance=4
 local defaults={}; for k,v in pairs(C) do if type(v)~='table' then defaults[k]=v end end
 local savedGravity=workspace.Gravity; local savedFov=cam.FieldOfView; local savedLighting={Brightness=Lighting.Brightness,ClockTime=Lighting.ClockTime,GlobalShadows=Lighting.GlobalShadows,Ambient=Lighting.Ambient,OutdoorAmbient=Lighting.OutdoorAmbient}
@@ -2359,6 +2359,7 @@ task.defer(function()
   local oldCameraType=nil
   local oldCameraMode=nil
   local oldCameraSubject=nil
+  local oldCameraFov=nil
   local trackedCamera=nil
   local yaw=0
   local pitch=0
@@ -2502,6 +2503,7 @@ task.defer(function()
     pcall(function()
      if oldCameraType then trackedCamera.CameraType=oldCameraType end
      if oldCameraSubject then trackedCamera.CameraSubject=oldCameraSubject end
+     if oldCameraFov then trackedCamera.FieldOfView=oldCameraFov end
     end)
    end
    if oldCameraMode then
@@ -2513,6 +2515,7 @@ task.defer(function()
    oldCameraType=nil
    oldCameraMode=nil
    oldCameraSubject=nil
+   oldCameraFov=nil
    status='PRIMEIRA PESSOA RESTAURADA'
   end
   local function activate()
@@ -2532,6 +2535,7 @@ task.defer(function()
    trackedCamera=camera
    oldCameraType=camera.CameraType
    oldCameraSubject=camera.CameraSubject
+   oldCameraFov=camera.FieldOfView
    oldCameraMode=me.CameraMode
    savedMouseBehavior=UIS.MouseBehavior
    savedMouseIcon=UIS.MouseIconEnabled
@@ -2655,6 +2659,11 @@ task.defer(function()
    if camera.CameraType~=Enum.CameraType.Scriptable then
     pcall(function()camera.CameraType=Enum.CameraType.Scriptable end)
    end
+   -- Mantem o FOV externo, inclusive enquanto o jogo tenta entrar em ADS.
+   local fov=math.clamp(tonumber(C.thirdFov) or 75,50,105)
+   if math.abs(camera.FieldOfView-fov)>.01 then
+    pcall(function()camera.FieldOfView=fov end)
+   end
    local rotated=CFrame.Angles(0,yaw,0)*CFrame.Angles(pitch,0,0)
    local forward=rotated.LookVector
    local right=rotated.RightVector
@@ -2733,6 +2742,7 @@ task.defer(function()
    check('Mostrar o corpo do personagem','thirdShowBody')
    check('Esconder armas e bracos em 1P','thirdHideViewModel')
    slider('Distancia atras do personagem','thirdDistance',2.5,15,.5)
+   slider('FOV da terceira pessoa','thirdFov',50,105,1)
    slider('Altura da camera','thirdHeight',.5,4.5,.1)
    slider('Deslocamento lateral do ombro','thirdShoulder',0,3,.1)
    slider('Sensibilidade do toque','thirdSensitivity',.25,4,.05)
