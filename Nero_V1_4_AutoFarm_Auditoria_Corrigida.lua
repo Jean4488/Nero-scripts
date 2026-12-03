@@ -108,10 +108,51 @@ end
 local function action(label,fn)
  local row=addRow(label,35);local b=button(row,label,fn);b.Size=UDim2.new(1,-12,1,-8);b.Position=UDim2.fromOffset(6,4)
 end
+local activeKeybindCapture=nil
 local function keybind(label,key)
- local row=addRow(label,35);local t=text(row,label,12);t.Position=UDim2.fromOffset(11,8);t.Size=UDim2.new(.52,0,0,20)
- local b; b=button(row,'SEM TECLA',function()b.Text='PRESSIONE...';local c;c=UIS.InputBegan:Connect(function(i,processed)if i.UserInputType==Enum.UserInputType.Keyboard then if i.KeyCode==Enum.KeyCode.Backspace then C.binds[key]=nil else C.binds[key]=i.KeyCode.Name end;c:Disconnect();b.Text=C.binds[key] or 'SEM TECLA' end end)end);b.Size=UDim2.new(.42,0,0,25);b.Position=UDim2.new(.56,0,0,5);b.Text=C.binds[key] or 'SEM TECLA'
- table.insert(uiControls,function()b.Text=C.binds[key] or 'SEM TECLA'end)
+ local row=addRow(label,35)
+ local t=text(row,label,12)
+ t.Position=UDim2.fromOffset(11,8)
+ t.Size=UDim2.new(.52,0,0,20)
+ local b
+ local waitingConn=nil
+ local function closeCapture()
+  if waitingConn then
+   waitingConn:Disconnect()
+   if activeKeybindCapture==waitingConn then activeKeybindCapture=nil end
+   waitingConn=nil
+  end
+  if b and b.Parent then b.Text=C.binds[key] or 'SEM TECLA' end
+ end
+ b=button(row,'SEM TECLA',function()
+  if activeKeybindCapture then activeKeybindCapture:Disconnect();activeKeybindCapture=nil end
+  closeCapture()
+  b.Text='PRESSIONE...'
+  local conn
+  conn=UIS.InputBegan:Connect(function(input)
+   if input.UserInputType==Enum.UserInputType.Keyboard then
+    if input.KeyCode==Enum.KeyCode.Backspace then
+     C.binds[key]=nil
+    else
+     C.binds[key]=input.KeyCode.Name
+    end
+    closeCapture()
+   end
+  end)
+  waitingConn=conn
+  activeKeybindCapture=conn
+  -- No Android pode nunca haver uma entrada de teclado.
+  task.delay(12,function()
+   if activeKeybindCapture==conn and waitingConn==conn then closeCapture()end
+  end)
+ end)
+ b.Size=UDim2.new(.42,0,0,25)
+ b.Position=UDim2.new(.56,0,0,5)
+ b.Text=C.binds[key] or 'SEM TECLA'
+ b.Destroying:Connect(closeCapture)
+ table.insert(uiControls,function()
+  if not waitingConn and b.Parent then b.Text=C.binds[key] or 'SEM TECLA' end
+ end)
 end
 local function clearRows()for _,x in ipairs(content:GetChildren())do if x:IsA('Frame')then x:Destroy()end end;table.clear(uiControls);content.CanvasPosition=Vector2.zero end
 local function section(label)local r=addRow(label,27);r.BackgroundColor3=Color3.fromRGB(14,52,79);local t=text(r,label,12,C.color,true);t.Position=UDim2.fromOffset(11,4);t.Size=UDim2.new(1,-20,1,-8)end
@@ -655,8 +696,12 @@ do
    local root=me:FindFirstChild(rootName)
    if root then
     attributes(root)
-    for i,item in ipairs(root:GetDescendants())do
-     if i>350 then break end
+    -- DFS com limite REAL de 350 nos: evita criar lista completa.
+    local pending=root:GetChildren()
+    local visited=0
+    while #pending>0 and visited<350 do
+     local item=table.remove(pending)
+     visited=visited+1
      if item:IsA('NumberValue') or item:IsA('IntValue') then
       put(item.Name,item.Value)
      elseif item:IsA('StringValue') then
@@ -665,6 +710,10 @@ do
       for _,attribute in ipairs({'Count','Amount','Quantity','Stack','Value'})do
        put(item.Name,item:GetAttribute(attribute))
       end
+     end
+     if visited<350 then
+      local children=item:GetChildren()
+      for i=1,#children do pending[#pending+1]=children[i] end
      end
     end
    end
@@ -941,8 +990,12 @@ do
    end)
   end
  end
- local function farmStopMovement()
-  local ch,h,r=char()
+ local function farmStopMovement(token,expectedHumanoid,expectedRoot)
+  if token and token~=farmEpoch then return end
+  local _,h,r=char()
+  -- Uma tarefa antiga nao pode parar o avatar de um respawn.
+  if expectedHumanoid and h~=expectedHumanoid then return end
+  if expectedRoot and r~=expectedRoot then return end
   if h and r and h.Health>0 then
    h:MoveTo(r.Position)
    h:Move(Vector3.zero,false)
@@ -989,63 +1042,94 @@ do
  local function farmWalkTo(token,goal,resource,targetPart)
   local ch,h,r=char()
   if not ch or not h or not r or not goal or not targetPart then return false end
-  if farmSurfaceDistance(targetPart,r.Position)<=4.7 then
-   farmStopMovement()
+  if not farmValid(token) then return false end
+  if farmInReach(ch,r,targetPart,resource) then
+   farmStopMovement(token,h,r)
    return true
   end
-  local waypoints
   local path=Pathfinding:CreatePath({
    AgentRadius=2,AgentHeight=5,AgentCanJump=true,
    AgentCanClimb=false,WaypointSpacing=4
   })
   local ok=pcall(function()path:ComputeAsync(r.Position,goal)end)
+  if not farmValid(token) or h.Parent~=ch or r.Parent~=ch then return false end
+  local waypoints
   if ok and path.Status==Enum.PathStatus.Success then
    waypoints=path:GetWaypoints()
   else
-   -- Percurso curto pode funcionar sem pathfinding; longos nao.
-   if (goal-r.Position).Magnitude>25 then return false end
+   if (goal-r.Position).Magnitude>22 then return false end
    waypoints={{Position=goal,Action=Enum.PathWaypointAction.Walk}}
   end
+
+  local currentWaypoint=1
+  local blocked=false
+  local moveResult=nil
+  local blockedConn=path.Blocked:Connect(function(index)
+   if index>=currentWaypoint then blocked=true end
+  end)
+  local reachedConn=h.MoveToFinished:Connect(function(reached)
+   moveResult=reached
+  end)
+  local function finish(success,reason)
+   blockedConn:Disconnect()
+   reachedConn:Disconnect()
+   farmStopMovement(token,h,r)
+   if token==farmEpoch and not success and reason then
+    farmState('CAMINHO: '..reason)
+   end
+   return success
+  end
+
   local started=os.clock()
-  for _,wp in ipairs(waypoints)do
-   if not farmValid(token) or not resource.Parent or not targetPart.Parent then return false end
-   if farmSurfaceDistance(targetPart,r.Position)<=4.7 then
-    farmStopMovement();return true
+  for i,wp in ipairs(waypoints)do
+   currentWaypoint=i
+   if not farmValid(token) or not resource.Parent or not targetPart.Parent then
+    return finish(false,'ALVO INDISPONIVEL')
    end
    local cc,hh,rr=char()
-   if cc~=ch or hh~=h or rr~=r or h.Health<=0 then return false end
+   if cc~=ch or hh~=h or rr~=r or h.Health<=0 then
+    return finish(false,'AVATAR ALTERADO')
+   end
+   if farmInReach(ch,r,targetPart,resource) then return finish(true) end
    local pos=wp.Position
-   if (r.Position-pos).Magnitude>2.1 then
+   local d=(r.Position-pos).Magnitude
+   if d>2.5 then
+    moveResult=nil
     h:MoveTo(pos)
     if wp.Action==Enum.PathWaypointAction.Jump then h.Jump=true end
-    local lastPos=r.Position
+    local bestDist=d
     local lastProgress=os.clock()
     local lastRefresh=os.clock()
-    while farmValid(token) and h.Health>0 and resource.Parent do
+    while farmValid(token) and h.Health>0 and resource.Parent and targetPart.Parent do
+     if me.Character~=ch or h.Parent~=ch or r.Parent~=ch then
+      return finish(false,'AVATAR ALTERADO')
+     end
      farmApplyWalkSpeed(h)
-     if farmSurfaceDistance(targetPart,r.Position)<=4.7 then
-      farmStopMovement()
-      return true
-     end
-     local here=r.Position
-     local flat=Vector3.new(here.X-pos.X,0,here.Z-pos.Z).Magnitude
-     if flat<2.2 then break end
+     if farmInReach(ch,r,targetPart,resource) then return finish(true) end
+     local dist=(r.Position-pos).Magnitude
+     if dist<=2.5 then break end -- Inclui a altura (3D), nao apenas X/Z.
      local now=os.clock()
-     if (here-lastPos).Magnitude>1 then
-      lastProgress=now;lastPos=here
+     if dist<bestDist-.55 then
+      bestDist=dist
+      lastProgress=now
      end
-     if now-lastProgress>3 or now-started>42 then
-      farmStopMovement()
-      return false
+     if blocked then return finish(false,'ROTA BLOQUEADA')end
+     if moveResult==false then return finish(false,'MOVETO FALHOU') end
+     if now-lastProgress>4.2 then return finish(false,'SEM PROGRESSO') end
+     if now-started>42 then return finish(false,'TEMPO ESGOTADO')end
+     if now-lastRefresh>3.5 then
+      h:MoveTo(pos)
+      moveResult=nil
+      lastRefresh=now
      end
-     if now-lastRefresh>1.6 then h:MoveTo(pos);lastRefresh=now end
      task.wait(.12)
+    end
+    if not farmValid(token) or not resource.Parent then
+     return finish(false,'INTERROMPIDO')
     end
    end
   end
-  farmStopMovement()
-  return farmValid(token) and resource.Parent~=nil and
-    farmSurfaceDistance(targetPart,r.Position)<=5.1
+  return finish(farmInReach(ch,r,targetPart,resource),'FORA DO ALCANCE')
  end
  local function farmHasTool()
   for kind,key in pairs(farmEnabled)do
@@ -1213,9 +1297,11 @@ do
    end
    task.wait(.08)
   end
-  neroFarmAimActive=false
-  neroFarmAimWorld=nil
-  farmStopMovement()
+  if token==farmEpoch then
+   neroFarmAimActive=false
+   neroFarmAimWorld=nil
+  end
+  farmStopMovement(token,h,r)
   return strikes
  end
  local function farmRun(token)
@@ -1267,7 +1353,7 @@ do
        if farmValid(token) and target.Parent and not arrived then
         farmState('TENTANDO OUTRO ACESSO')
         -- Recalcula a partir da nova posicao para evitar desistir logo.
-        local retryGoal=farmGroundApproach(ch,r,part,target)
+        local retryGoal=farmGroundApproach(ch,r,part,target,destination)
         if retryGoal then arrived=farmWalkTo(token,retryGoal,target,part)end
        end
        if farmValid(token) and target.Parent then
@@ -1287,15 +1373,15 @@ do
     end
    end
   end)
-  if not ok then
+  if not ok and token==farmEpoch then
    farmLastError=tostring(err)
    warn('Nero Auto Farm: '..farmLastError)
    farmState('ERRO: '..string.sub(farmLastError,1,80))
   end
-  neroFarmAimActive=false;neroFarmAimWorld=nil
   if token==farmEpoch then
+   neroFarmAimActive=false;neroFarmAimWorld=nil
    farmWorking=false;farmTarget=nil;farmTargetPart=nil
-   farmStopMovement()
+   farmStopMovement(token)
    farmRestoreMovement()
    if C.autoFarm then
     C.autoFarm=false
@@ -1310,7 +1396,7 @@ do
   local token=farmEpoch
   if not enabled then
    farmState('PARADO')
-   farmStopMovement()
+   farmStopMovement(token)
    farmRestoreMovement()
    return
   end
