@@ -1335,6 +1335,20 @@ local function neroSkinIsGun(tool)
  for _,name in ipairs({'Ammo','CurrentAmmo','Clip','Bullets','Magazine'})do
   if tool:FindFirstChild(name,true) then return true end
  end
+ for _,attr in ipairs({'Ammo','CurrentAmmo','Bullets','MagazineSize','ClipSize'})do
+  if type(tool:GetAttribute(attr))=='number' then return true end
+ end
+ -- Armas com nomes personalizados no DEGRADE podem nao ter "rifle" no nome.
+ -- Detecta componentes caracteristicos sem aceitar qualquer Tool generica.
+ for _,node in ipairs(tool:GetDescendants())do
+  local name=node.Name:lower()
+  if node:IsA('BasePart') and
+    (name:find('receiver',1,true) or name:find('barrel',1,true) or
+     name:find('magazine',1,true) or name:find('muzzle',1,true) or
+     name:find('cylinder',1,true) or name:find('gunbody',1,true)) then
+   return true
+  end
+ end
  return false
 end
 local function neroSkinEquippedTool()
@@ -1374,9 +1388,16 @@ local function neroSkinViewRoot(tool)
    local isGun=neroSkinLooksGunName(n)
    if isVM or isGun then
     if tool or isGun then return node end
-    -- Sem Tool, apenas se o ViewModel identificar alguma arma.
+    -- Sem Tool, busca uma arma real dentro do ViewModel de primeira pessoa.
+    -- Um modelo contendo apenas bracos nao e considerado arma.
     for _,child in ipairs(node:GetDescendants())do
+     local n2=child.Name:lower()
      if child:IsA('Model') and neroSkinLooksGunName(child.Name) then
+      return node
+     end
+     if child:IsA('BasePart') and
+       (n2:find('barrel',1,true) or n2:find('receiver',1,true) or
+        n2:find('muzzle',1,true) or n2:find('magazine',1,true)) then
       return node
      end
     end
@@ -1521,25 +1542,30 @@ end
 neroSkinRefresh=function()
  if neroSkinBusy or dead then return end
  neroSkinBusy=true
- neroSkinRestoreImpl()
- if not C.skinEnabled then
-  neroSkinStatus='DESLIGADO / APARENCIA ORIGINAL'
-  neroSkinBusy=false
-  return
- end
- local tool=neroSkinEquippedTool()
- local view=neroSkinViewRoot(tool)
- local count=0
- local palette=neroSkinPreset()
- if tool then count=count+neroSkinPaintContainer(tool,false,palette) end
- if view then count=count+neroSkinPaintContainer(view,true,palette) end
- neroSkinCurrentTool=tool
- neroSkinCount=count
- if count==0 then
-  neroSkinStatus='NENHUMA ARMA COMPATIVEL DETECTADA'
- else
-  neroSkinStatus=string.format('%s | %d PECAS | %s',
-   C.skinPreset,count,view and '1A PESSOA' or 'TOOL')
+ local ok,err=pcall(function()
+  neroSkinRestoreImpl()
+  if not C.skinEnabled then
+   neroSkinStatus='DESLIGADO / APARENCIA ORIGINAL'
+   return
+  end
+  local tool=neroSkinEquippedTool()
+  local view=neroSkinViewRoot(tool)
+  local palette=neroSkinPreset()
+  local count=0
+  if tool then count=count+neroSkinPaintContainer(tool,false,palette)end
+  if view then count=count+neroSkinPaintContainer(view,true,palette)end
+  neroSkinCurrentTool=tool
+  neroSkinCount=count
+  if count==0 then
+   neroSkinStatus='NAO IDENTIFICOU ARMA | TESTE A OPCAO QUALQUER TOOL'
+  else
+   neroSkinStatus=string.format('%s | %d PECAS | %s',
+    C.skinPreset,count,view and '1A PESSOA' or 'TOOL')
+  end
+ end)
+ if not ok then
+  neroSkinStatus='ERRO SKIN: '..string.sub(tostring(err),1,105)
+  warn('Nero Skin Lab: '..tostring(err))
  end
  neroSkinBusy=false
 end
