@@ -2872,65 +2872,67 @@ task.defer(function()
   local function normalize(name)
    return tostring(name or ''):lower():gsub('[^%w]','')
   end
-  local function getTag(obj)
-   -- O nome continua prioritario; atributos ajudam em recursos que
-   -- sao MeshParts chamadas genericamente "Part" ou "Node".
-   for _,attr in ipairs({'ResourceType','OreType','MaterialType',
-      'Resource','NodeType','GatherType','ObjectType'})do
-    local success,value=pcall(function()return obj:GetAttribute(attr)end)
-    if success and type(value)=='string' and #value<70 then
-     local n=normalize(value)
-     if n~='' then return n end
-    end
+  local function has(haystack,needle)
+   return haystack and haystack:find(needle,1,true)~=nil
+  end
+  local function ore(name,bare)
+   if not name then return nil end
+   if has(name,'metalore') or has(name,'ironore') or
+      has(name,'oreiron') or has(name,'ironrock') or
+      has(name,'metalnode') or has(name,'ironnode') then return 'iron' end
+   if has(name,'sulfurore') or has(name,'sulphurore') or
+      has(name,'sulfurrock') or has(name,'sulphurrock') or
+      has(name,'sulfurnode') or has(name,'sulphurnode') or
+      has(name,'oresulfur') or has(name,'enxofre') then return 'sulfur' end
+   if has(name,'stonerock') or has(name,'stoneore') or
+      has(name,'orestone') or has(name,'stonenode') or
+      has(name,'rocknode') or has(name,'miningrock') then return 'stone' end
+   -- "Stone" e "Rock" isolados sao frequentes como decoracao; so
+   -- aceitar quando identificados expressamente por atributo de recurso.
+   if bare then
+    if name=='iron' or name=='metal' then return 'iron' end
+    if name=='sulfur' or name=='sulphur' then return 'sulfur' end
+    if name=='stone' or name=='rock' then return 'stone' end
    end
    return nil
   end
-  local function has(text,word)
-   return text:find(word,1,true)~=nil
+  local function cabinet(name)
+   return has(name,'toolcupboard') or has(name,'cupboard') or
+     has(name,'cabinet') or has(name,'gabinete') or
+     has(name,'armario') or has(name,'armoire')
+  end
+  local function box(name)
+   return has(name,'woodenbox') or has(name,'woodbox') or
+    has(name,'woodencrate') or has(name,'woodcrate') or
+    has(name,'storagebox') or has(name,'lootcrate') or
+    has(name,'lootbox') or name=='smallcrate' or
+    name=='largecrate' or name=='smallbox' or name=='largebox'
   end
   local function classify(obj)
    if not obj or not (obj:IsA('Model') or obj:IsA('BasePart')) then
     return nil,nil
    end
    local n=normalize(obj.Name)
-   local tag=getTag(obj)
-   local function ore(name)
-    if not name then return nil end
-    if has(name,'metalore') or has(name,'ironore') or
-       has(name,'ironrock') or has(name,'metalnode') or
-       has(name,'ironnode') then return 'iron' end
-    if has(name,'sulfurore') or has(name,'sulphurore') or
-       has(name,'sulfurnode') or has(name,'sulphurnode') or
-       has(name,'enxofre') or name=='sulfur' or
-       name=='sulphur' then return 'sulfur' end
-    if has(name,'stonerock') or has(name,'stoneore') or
-       has(name,'stonenode') or has(name,'rocknode') or
-       has(name,'miningrock') then return 'stone' end
-    -- Muitos nodes sao nomeados apenas por ResourceType.
-    if name=='iron' or name=='metal' then return 'iron' end
-    if name=='stone' or name=='rock' then return 'stone' end
-    return nil
-   end
-   local kind=ore(tag) or ore(n)
+   local kind=ore(n,false)
    if kind then return 'ore',kind end
-   local function cabinet(name)
-    return has(name,'toolcupboard') or has(name,'cupboard') or
-      has(name,'cabinet') or has(name,'gabinete') or
-      has(name,'armario') or has(name,'armoire')
+   if cabinet(n) then return 'cabinets',nil end
+   if box(n) then return 'boxes',nil end
+   -- Atributos podem indicar nomes de malha genericos como "Part".
+   -- Evita 7 GetAttribute por objeto decorativo que nada tem a ver.
+   if not (obj:IsA('Model') or n=='part' or n=='meshpart' or
+      has(n,'node') or has(n,'ore') or has(n,'resource') or
+      has(n,'rock') or has(n,'storage')) then return nil,nil end
+   for _,attr in ipairs({'ResourceType','OreType','MaterialType',
+      'Resource','NodeType','GatherType','ObjectType'})do
+    local value=obj:GetAttribute(attr)
+    if type(value)=='string' and #value<70 then
+     local tag=normalize(value)
+     kind=ore(tag,true)
+     if kind then return 'ore',kind end
+     if cabinet(tag) then return 'cabinets',nil end
+     if box(tag) then return 'boxes',nil end
+    end
    end
-   if cabinet(n) or (tag and cabinet(tag)) then
-    return 'cabinets',nil
-   end
-   local function box(name)
-    return has(name,'woodenbox') or has(name,'woodbox') or
-     has(name,'woodencrate') or has(name,'woodcrate') or
-     has(name,'storagebox') or
-     name=='smallcrate' or name=='largecrate' or
-     name=='smallwoodenbox' or name=='largewoodenbox' or
-     name=='smallbox' or name=='largebox' or
-     name=='lootcrate' or name=='lootbox'
-   end
-   if box(n) or (tag and box(tag)) then return 'boxes',nil end
    return nil,nil
   end
   local function canonical(obj,kind,subtype)
