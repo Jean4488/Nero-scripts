@@ -2692,9 +2692,25 @@ task.defer(function()
    adsButton.Visible=C.thirdADS
    toggleButton.BackgroundColor3=Color3.fromRGB(23,126,146)
    visibilityClock=visibilityClock+dt
-   if visibilityClock>.18 then
+   if visibilityClock>.25 then
     visibilityClock=0
     updateVisibility()
+   end
+   -- Outros scripts podem tornar o avatar invisivel a cada quadro.
+   -- Atualizar apenas as partes ja catalogadas evita o piscar do corpo.
+   if C.thirdShowBody then
+    for part in pairs(bodyOriginal)do
+     if part.Parent and part.LocalTransparencyModifier~=0 then
+      pcall(function()part.LocalTransparencyModifier=0 end)
+     end
+    end
+   end
+   if C.thirdHideViewModel then
+    for part in pairs(vmOriginal)do
+     if part.Parent and part.LocalTransparencyModifier~=1 then
+      pcall(function()part.LocalTransparencyModifier=1 end)
+     end
+    end
    end
    status=string.format('3P | DIST %.1f | OMBRO %s | %s',
      distance,shoulderSide>0 and 'D' or 'E',
