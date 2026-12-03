@@ -1055,13 +1055,40 @@ do
        (not avoid or (point-avoid).Magnitude>2.6) then
       local arm=point+Vector3.new(0,-.35,0)
       local dist,surface=farmSurfaceDistance(targetPart,arm)
-      if surface and dist<3.45 and math.abs(surface.Y-arm.Y)<3 then
+      if surface and dist<3.0 and math.abs(surface.Y-arm.Y)<2.8 then
        local to=surface-arm
        local see=to.Magnitude<.1 and nil or workspace:Raycast(arm,to,rp)
        if not see or see.Instance==targetPart or see.Instance:IsDescendantOf(target) then
         candidates[#candidates+1]={point=point,
           score=(point-r.Position).Magnitude+dist*.6}
        end
+      end
+     end
+    end
+   end
+  end
+  -- Malhas irregulares podem ter caixa enorme: tenta acesso
+  -- diretamente pela superficie de colisao, sem confiar na bounding box.
+  if #candidates==0 then
+   local hitOrigin=r.Position+Vector3.new(0,-.35,0)
+   local _,surface=farmSurfaceDistance(targetPart,hitOrigin)
+   if surface then
+    local away=Vector3.new(hitOrigin.X-surface.X,0,hitOrigin.Z-surface.Z)
+    if away.Magnitude<.2 then away=dir end
+    away=away.Unit
+    for _,gap in ipairs({1.75,2.15,2.6})do
+     local sample=surface+away*gap
+     local ground=workspace:Raycast(
+       Vector3.new(sample.X,r.Position.Y+18,sample.Z),
+       Vector3.new(0,-60,0),rp)
+     if ground and ground.Normal.Y>.62 then
+      local pt=ground.Position+Vector3.new(0,2.45,0)
+      local arm=pt+Vector3.new(0,-.35,0)
+      local distance=farmSurfaceDistance(targetPart,arm)
+      if distance<3.0 and math.abs(pt.Y-r.Position.Y)<6 and
+         (not avoid or (pt-avoid).Magnitude>2.5) then
+       candidates[#candidates+1]={point=pt,
+         score=(pt-r.Position).Magnitude+distance*.6}
       end
      end
     end
@@ -1082,14 +1109,31 @@ do
    AgentRadius=2,AgentHeight=5,AgentCanJump=true,
    AgentCanClimb=false,WaypointSpacing=4
   })
-  local ok=pcall(function()path:ComputeAsync(r.Position,goal)end)
-  if not farmValid(token) or h.Parent~=ch or r.Parent~=ch then return false end
   local waypoints
-  if ok and path.Status==Enum.PathStatus.Success then
-   waypoints=path:GetWaypoints()
-  else
-   if (goal-r.Position).Magnitude>22 then return false end
+  local diff=goal-r.Position
+  local direct=false
+  if diff.Magnitude<24 then
+   local rp=RaycastParams.new()
+   rp.FilterType=Enum.RaycastFilterType.Exclude
+   rp.FilterDescendantsInstances={ch,resource}
+   rp.IgnoreWater=true
+   local obstruction=workspace:Raycast(r.Position,diff,rp)
+   direct=not obstruction or (obstruction.Position-goal).Magnitude<2.5
+  end
+  if direct then
+   -- Sem custo de pathfinding se a passagem curta esta livre.
    waypoints={{Position=goal,Action=Enum.PathWaypointAction.Walk}}
+  else
+   local ok=pcall(function()path:ComputeAsync(r.Position,goal)end)
+   if not farmValid(token) or h.Parent~=ch or r.Parent~=ch then return false end
+   if ok and path.Status==Enum.PathStatus.Success then
+    waypoints=path:GetWaypoints()
+   elseif diff.Magnitude<12 then
+    -- Um alvo muito perto pode ser alcancavel mesmo sem navmesh.
+    waypoints={{Position=goal,Action=Enum.PathWaypointAction.Walk}}
+   else
+    return false
+   end
   end
 
   local currentWaypoint=1
@@ -1151,8 +1195,8 @@ do
      end
      if blocked then return finish(false,'ROTA BLOQUEADA')end
      if moveResult==false then return finish(false,'MOVETO FALHOU') end
-     if now-lastProgress>4.2 then return finish(false,'SEM PROGRESSO') end
-     if now-started>42 then return finish(false,'TEMPO ESGOTADO')end
+     if now-lastProgress>3.2 then return finish(false,'SEM PROGRESSO') end
+     if now-started>23 then return finish(false,'TEMPO ESGOTADO')end
      if now-lastRefresh>3.5 then
       h:MoveTo(pos)
       moveResult=nil
@@ -1360,31 +1404,32 @@ do
       farmState('METAS CONCLUIDAS')
       break
      end
+     -- Indice global continua em segundo plano; varredura local e imediata.
      dgEnsureIndex()
-     if not dgIndexReady then
-      farmState('INDEXANDO RECURSOS...')
-      task.wait(.8)
-     else
-      farmState('PROCURANDO RECURSOS')
-      local target,kind,part=farmChoose(r)
+     farmState('PROCURANDO RECURSOS')
+     local target,kind,part=farmChoose(r)
       if not target then
        farmNoTargetCount=farmNoTargetCount+1
        if not farmHasTool() then
         farmState('SEM MACHADO/PICARETA COMPATIVEL')
-        task.wait(2.5)
+        task.wait(1.0)
        elseif C.autoFarmExplore and farmNoTargetCount>=2 then
         -- Ao explorar, a StreamingEnabled pode carregar novos recursos.
         farmRoam(token)
-        task.wait(.5)
+        task.wait(.12)
        else
         farmState('SEM ALVO DISPONIVEL NO RAIO | '..math.floor(C.autoFarmRange)..' STUDS')
-        task.wait(1.3)
+        task.wait(.45)
        end
       else
        farmNoTargetCount=0
        farmTarget=target;farmTargetPart=part
        farmState('CAMINHANDO ATE '..farmLabels[kind])
        local destination=farmGroundApproach(ch,r,part,target)
+       if not destination then
+        neroFarmNavDiag='RECURSO VISIVEL, MAS SEM ACESSO DE COLETA'
+        farmState('SEM POSICAO SEGURA PERTO DO RECURSO')
+       end
        local arrived=destination and farmWalkTo(token,destination,target,part) or false
        if farmValid(token) and target.Parent and not arrived then
         farmState('TENTANDO OUTRO ACESSO')
@@ -1400,12 +1445,11 @@ do
         end
         farmSample(true)
         -- Nao martela sempre a mesma pedra; procura outra apos cada visita.
-        farmBlacklisted[target]=os.clock()+(arrived and 3 or 7)
+        farmBlacklisted[target]=os.clock()+(arrived and 15 or 8)
        end
        farmTarget=nil;farmTargetPart=nil
-       task.wait(.25)
+       task.wait(.08)
       end
-     end
     end
    end
   end)
