@@ -1590,7 +1590,7 @@ task.defer(function()
   local skinTextures=true
   local skinAllTools=true
   local preset='Nero Gold'
-  local saved=setmetatable({},{__mode='k'})
+  local saved={} -- referencias fortes: SurfaceAppearance removida temporariamente precisa ser restauravel
   local overlays={}
   local modelCache=nil
   local toolCache=nil
@@ -1872,8 +1872,12 @@ task.defer(function()
    schedule()
   end)
   conn(workspace:GetPropertyChangedSignal('CurrentCamera'),schedule)
+  local skinCheckClock=0
   conn(RS.Heartbeat,function(dt)
    if skinClosed or not panel.Parent then return end
+   skinCheckClock=skinCheckClock+dt
+   if skinCheckClock<.55 then return end
+   skinCheckClock=0
    if skinEnabled and not busy then
     local current=equipped()
     local view=findView(current)
