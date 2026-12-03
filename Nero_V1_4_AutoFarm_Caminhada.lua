@@ -606,24 +606,27 @@ do
   return root,kind
  end
  local function farmChoose(myRoot)
-  local seen={}
   local best,bestKind,bestPart
   local bestDist=C.autoFarmRange
+  -- Disponibilidade da ferramenta: conferir apenas uma vez por pesquisa.
+  local available={}
+  for kind,key in pairs(farmEnabled)do
+   available[kind]=C[key] and farmToolFor(kind)~=nil
+  end
+  local now=os.clock()
   for part in pairs(dgResourceParts)do
    if part and part.Parent and part:IsA('BasePart') then
     local resource,kind=farmIdentify(part)
-    if resource and kind and not seen[resource] then
-     seen[resource]=true
-     if C[farmEnabled[kind]] and not (farmBlacklisted[resource] and farmBlacklisted[resource]>os.clock()) then
-      if farmToolFor(kind) then
-       local delta=part.Position-myRoot.Position
-       local dist=Vector3.new(delta.X,0,delta.Z).Magnitude
-       local height=math.abs(delta.Y)
-       if dist<bestDist and height<35 then
-        best,bestKind,bestPart=resource,kind,part
-        bestDist=dist
-       end
-      end
+    if resource and kind and available[kind] and
+      not (farmBlacklisted[resource] and farmBlacklisted[resource]>now) then
+     -- Avalia cada parte: para arvores escolhe o tronco acessivel,
+     -- nao a primeira parte (por exemplo, uma folha na copa).
+     local delta=part.Position-myRoot.Position
+     local dist=Vector3.new(delta.X,0,delta.Z).Magnitude
+     local height=math.abs(delta.Y)
+     if dist<bestDist and height<15 then
+      best,bestKind,bestPart=resource,kind,part
+      bestDist=dist
      end
     end
    end
