@@ -54,6 +54,7 @@ end
 local function stopAll()for _,k in ipairs({'autoFarm','speed','jump','jumpPower','gravity','fly','noclip','legit','rage','silent','esp','chams','skeleton','tracers','look','awareness','radar','arrows','targetInfo','fullbright','performance','oreMarkers','wallAssist','showLegitFov','showRageFov','farmHotspots','rivalHud'})do C[k]=false end;setNoclip(false);workspace.Gravity=savedGravity;cam.FieldOfView=savedFov;for k,v in pairs(savedLighting)do Lighting[k]=v end;updateFlyButtons()end
 local neroFarmSetActive=function()end
 local neroFarmStatus='PARADO'
+local neroFarmNavDiag='SEM FALHAS REGISTRADAS'
 local neroFarmAimActive=false
 local neroFarmAimWorld=nil
 local neroFarmCollected={wood=0,iron=0,sulfur=0,stone=0}
@@ -1075,7 +1076,12 @@ do
    reachedConn:Disconnect()
    farmStopMovement(token,h,r)
    if token==farmEpoch and not success and reason then
+    local wp=waypoints[currentWaypoint]
+    local d=wp and (r.Position-wp.Position) or Vector3.zero
+    neroFarmNavDiag=string.format('%s | wp %d/%d | d=%.1f | dy=%.1f',
+     reason,currentWaypoint,#waypoints,d.Magnitude,math.abs(d.Y))
     farmState('CAMINHO: '..reason)
+    warn('NeroFarm NAV '..neroFarmNavDiag)
    end
    return success
   end
@@ -1417,6 +1423,7 @@ do
   for _,f in ipairs(uiControls)do pcall(f)end
   farmNoTargetCount=0
   farmLastError=nil
+  neroFarmNavDiag='SEM FALHAS REGISTRADAS'
   farmResetMetrics()
   -- Sem disputa com a mira de combate durante a coleta automatica.
   C.legit=false;C.rage=false
@@ -2030,10 +2037,16 @@ render=function(tab)
   local farmLabel=text(farmRow,'AUTO FARM: '..neroFarmStatus,11,Color3.fromRGB(145,235,168),true)
   farmLabel.Position=UDim2.fromOffset(9,5)
   farmLabel.Size=UDim2.new(1,-18,1,-10)
+  local diagRow=addRow('Diagnostico',46)
+  local diagLabel=text(diagRow,'',10,Color3.fromRGB(225,191,141),false)
+  diagLabel.Position=UDim2.fromOffset(9,4)
+  diagLabel.Size=UDim2.new(1,-18,1,-8)
+  diagLabel.TextWrapped=true
   local farmStatusConn
   farmStatusConn=RS.Heartbeat:Connect(function()
    if not farmRow.Parent then farmStatusConn:Disconnect();return end
    farmLabel.Text='FARM: '..neroFarmStatus
+   diagLabel.Text='ULTIMA ROTA: '..neroFarmNavDiag
   end)
   local progressRow=addRow('Progresso do Auto Farm',74)
   local progressLabel=text(progressRow,'',10,Color3.fromRGB(210,225,235),false)
