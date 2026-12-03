@@ -20,7 +20,7 @@ C.espThroughWalls=false;C.proximity=false;C.proximityRange=120;C.autoSprint=fals
 C.bunnyHop=false;C.sniperFov=55;C.hudScale=100;C.hudOpacity=90;C.descriptions=true
 C.oreMarkers=false;C.oreIron=true;C.oreSulfur=true;C.oreStone=true;C.oreRange=1200;C.baseScanner=false;C.weaponProfile='Padrao';C.aimPoint='Head'
 -- Arcos: parametros fisicos ESTIMADOS, calibraveis. DEGRADE pode usar fisica propria.
-C.bowEnabled=true;C.bowAutoDetect=true;C.bowAlwaysAim=true
+C.bowEnabled=true;C.bowAutoDetect=true;C.bowAlwaysAim=true;C.bowManualCompound=false
 C.bowSpeed=220;C.compoundBowSpeed=300;C.bowGravityScale=.65
 C.bowLeadScale=1;C.bowFov=230;C.bowRange=400
 C.bowSmooth=14;C.bowTeamCheck=true;C.bowWallCheck=true;C.bowHud=true
@@ -45,7 +45,7 @@ local scaler=mk('UIScale',root,{Scale=1})
 local header=mk('Frame',root,{Size=UDim2.new(1,0,0,43),BackgroundColor3=Color3.fromRGB(20,31,46),BorderSizePixel=0});corner(header,8)
 local brand=text(header,'NERO V1.3 / CLIENT',14,C.color,true);brand.Position=UDim2.fromOffset(16,11);brand.Size=UDim2.fromOffset(260,24)
 local hide=button(header,'—',function() root.Visible=false end);hide.Size=UDim2.fromOffset(30,27);hide.Position=UDim2.new(1,-39,0,8)
-local tabs=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,35),BackgroundTransparency=1,ScrollBarThickness=3,ScrollingDirection=Enum.ScrollingDirection.X,CanvasSize=UDim2.fromOffset(870,0)});mk('UIListLayout',tabs,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5)})
+local tabs=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,35),BackgroundTransparency=1,ScrollBarThickness=3,ScrollingDirection=Enum.ScrollingDirection.X,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X});mk('UIListLayout',tabs,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5)})
 local content=mk('ScrollingFrame',root,{Position=UDim2.fromOffset(12,91),Size=UDim2.new(1,-24,1,-103),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new()});
 local layout=mk('UIListLayout',content,{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder})
 local quick=mk('Frame',gui,{Size=UDim2.fromOffset(415,43),Position=UDim2.new(.5,-207,1,-60),BackgroundColor3=Color3.fromRGB(15,24,37),BorderSizePixel=0});corner(quick,8);stroke(quick)
@@ -2231,6 +2231,7 @@ task.defer(function()
    return origin+aimDirection*1500,time,nil
   end
   _G.NeroBowAimHook=function(dt)
+   _G.NeroBowAimDirection=nil
    if dead or bowClosed or not C.bowEnabled or dg.freecam then
     bowHud.Visible=false;bowHold.Visible=false
     return false
@@ -2283,6 +2284,7 @@ task.defer(function()
     local smooth=math.clamp(tonumber(C.bowSmooth) or 14,2,40)
     camera.CFrame=camera.CFrame:Lerp(desired,
       1-math.exp(-math.min(dt,.05)*smooth))
+    _G.NeroBowAimDirection=camera.CFrame.LookVector
    end
    return true
   end
@@ -2337,6 +2339,7 @@ task.defer(function()
    end
    pcall(function()bowHud:Destroy();bowHold:Destroy()end)
    _G.NeroBowAimHook=nil
+   _G.NeroBowAimDirection=nil
    _G.NeroBowBuildUI=nil
    if previousUnload then previousUnload()end
   end
@@ -2363,6 +2366,7 @@ task.defer(function()
   local actualPosition=nil
   local touchLook=nil
   local mouseRight=false
+  local adsMobile=false
   local status='TERCEIRA PESSOA DESATIVADA'
   local connectionsTPS={}
   local bodyOriginal={}
@@ -2478,6 +2482,13 @@ task.defer(function()
   shoulderButton.BackgroundColor3=Color3.fromRGB(25,76,111)
   shoulderButton.Visible=false
   shoulderButton.ZIndex=45
+  local adsButton=button(gui,'ADS',function()end)
+  adsButton.Name='NeroThirdADS'
+  adsButton.Size=UDim2.fromOffset(64,35)
+  adsButton.Position=UDim2.new(1,-287,1,-121)
+  adsButton.BackgroundColor3=Color3.fromRGB(31,73,97)
+  adsButton.Visible=false
+  adsButton.ZIndex=45
 
   local function fromDirection(direction)
    if not direction or direction.Magnitude<.001 then return end
@@ -2488,6 +2499,9 @@ task.defer(function()
   local function restore()
    touchLook=nil
    mouseRight=false
+   adsMobile=false
+   adsButton.Visible=false
+   adsButton.Text='ADS'
    guiCross.Visible=false
    shoulderButton.Visible=false
    toggleButton.BackgroundColor3=Color3.fromRGB(28,74,102)
@@ -2554,6 +2568,10 @@ task.defer(function()
   track(shoulderButton.MouseButton1Click,function()
    shoulderSide=-shoulderSide
    shoulderButton.Text=shoulderSide>0 and 'OMBRO D' or 'OMBRO E'
+  end)
+  track(adsButton.MouseButton1Click,function()
+   adsMobile=not adsMobile
+   adsButton.Text=adsMobile and 'ADS ON' or 'ADS'
   end)
   local function turn(dx,dy)
    if not enabled then return end
@@ -2635,7 +2653,7 @@ task.defer(function()
    local height=math.clamp(tonumber(C.thirdHeight) or 1.9,.5,4.5)
    local shoulder=math.clamp(tonumber(C.thirdShoulder) or 1.3,0,3)*shoulderSide
    local distance=math.clamp(tonumber(C.thirdDistance) or 6.5,2.5,15)
-   local isADS=UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+   local isADS=adsMobile or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
    if C.thirdADS and isADS then
     distance=math.min(distance,math.clamp(
       tonumber(C.thirdADSDistance) or 4,2.5,9))
@@ -2671,6 +2689,7 @@ task.defer(function()
    camera.Focus=CFrame.new(focus)
    guiCross.Visible=C.thirdCrosshair
    shoulderButton.Visible=true
+   adsButton.Visible=C.thirdADS
    toggleButton.BackgroundColor3=Color3.fromRGB(23,126,146)
    visibilityClock=visibilityClock+dt
    if visibilityClock>.18 then
@@ -2738,7 +2757,7 @@ task.defer(function()
     pcall(function()connection:Disconnect()end)
    end
    pcall(function()guiCross:Destroy()end)
-   pcall(function()toggleButton:Destroy();shoulderButton:Destroy()end)
+   pcall(function()toggleButton:Destroy();shoulderButton:Destroy();adsButton:Destroy()end)
    _G.NeroTPSToggle=nil
    _G.NeroTPSBuildUI=nil
    if priorUnload then priorUnload()end
